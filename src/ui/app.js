@@ -95,7 +95,7 @@ function showMenu() {
     </div>
     <div>
       <div class="mlist">
-        ${items.map(([a, nm, sub, ic, hot], i) => `<button class="mitem fade-in d${i + 3} ${hot ? 'hot' : ''}" data-a="${a}"><span class="num">${pad(i + 1)}</span><span class="nm">${nm}</span><span class="sub">${sub}</span>${icon(ic, { size: 18 })}</button>`).join('')}
+        ${items.map(([a, nm, sub, ic, hot], i) => `<button class="mitem fade-in d${i + 3} ${hot ? 'hot' : ''}" data-a="${a}">${icon(ic, { size: 20 })}<span class="nm">${nm}</span><span class="sub">${sub}</span></button>`).join('')}
       </div>
       <div class="mrow fade-in d6">
         <button class="btn" data-a="legacy">${icon('Sparkles', { size: 17 })}Наследие</button>
@@ -361,6 +361,8 @@ function updateHud() {
     const canBuild = Object.keys(BUILDINGS).filter((b) => game.buildState(b).can).length;
     const lowSupplies = (s.stats.food < 30 && foodItems('food').length) || (s.stats.water < 30 && foodItems('water').length);
     dock.className = 'dock';
+    const v = game.view();
+    if (v && v.kind !== 'card' && v.kind !== 'sortie_end') dock.classList.add('quiet');
     dock.innerHTML = `<button class="plate" data-a="bag">${itemArt('backpack_big', 30)}Запасы${lowSupplies ? '<span class="badge warn">!</span>' : ''}</button>
       <button class="plate" data-a="camp">${itemArt('ui_tent', 30)}Лагерь${canBuild ? `<span class="badge">${canBuild}</span>` : ''}</button>
       <button class="plate primary" data-a="map">${itemArt('map', 30)}Вылазка</button>`;
@@ -559,6 +561,7 @@ function updateCardMeta(v) {
   const single = v.kind !== 'card' && v.kind !== 'sortie_end';
   const h = $('#choices');
   h.className = 'opts' + (single ? ' single' : '');
+  $('#dock')?.classList.toggle('quiet', single);
   if (single) {
     const label = v.right.label;
     h.innerHTML = `<button class="opt next" data-hint="right"><div class="opt-h"><span>${esc(label)}</span>${icon('ArrowRight', { size: 16 })}</div></button>`;
@@ -873,7 +876,7 @@ function useTags(it, compact = false) {
 
 function slotHtml(id, n, sel, i = 0) {
   const it = ITEMS[id];
-  return `<button class="slot ${sel ? 'sel' : ''}" data-item="${id}" style="--c:${CAT_COLOR[it.cat]};animation-delay:${Math.min(i, 16) * 14}ms" aria-label="${it.name}">${it.w === 0 ? `<span class="w0">${icon('Feather', { size: 10 })}</span>` : ''}${iico(id, 44)}<span class="q">${n}</span></button>`;
+  return `<button class="slot ${sel ? 'sel' : ''}" data-item="${id}" style="--c:${CAT_COLOR[it.cat]};animation-delay:${Math.min(i, 16) * 14}ms" aria-label="${it.name}, ${n} шт.">${it.w === 0 ? `<span class="w0">${icon('Feather', { size: 10 })}</span>` : ''}${iico(id, 44)}<span class="q">${n}</span><span class="nm">${it.name}</span></button>`;
 }
 
 function openInventory(start = 'bag') {
@@ -923,7 +926,7 @@ function openInventory(start = 'bag') {
       if (canUse) actions += `<button class="btn good" data-use>${icon('Hand', { size: 15 })}Использовать</button>`;
       if (s.mode === 'camp') {
         actions += `<button class="btn" data-move="1">${icon(to === 'bag' ? 'Backpack' : 'Archive', { size: 15 })}${to === 'bag' ? 'В рюкзак' : 'В схрон'}</button>`;
-        if (n > 1) actions += `<button class="btn sq" data-move="all" aria-label="Всё">×${n}</button>`;
+        if (n > 1) actions += `<button class="btn all" data-move="all" aria-label="${to === 'bag' ? 'Взять все' : 'Убрать все'}: ${n} шт."><small>все</small>×${n}</button>`;
       } else actions += `<button class="btn ghost" data-drop>${icon('Trash2', { size: 15 })}Бросить</button>`;
       return `<div class="detail"><div class="slot big-slot" style="--c:${CAT_COLOR[it.cat]};animation:none">${iico(sel, 62)}<span class="q">${n}</span></div>
         <div style="flex:1;min-width:0"><h3>${it.name}<small>${CATEGORIES[it.cat].name.toLowerCase()}</small></h3><p>${it.desc || ''}</p><div class="efx">${useTags(it)}</div></div></div>
@@ -1177,10 +1180,10 @@ function openGameMenu() {
       const sw = (k, ic, name) => `<div class="setting" data-set="${k}">${icon(ic, { size: 17 })}<span class="nm">${name}</span><div class="switch ${st[k] ? 'on' : ''}"></div></div>`;
       body.innerHTML = `<div class="sec">Звук и отклик</div>` + sw('sound', 'Volume2', 'Звук') + sw('music', 'Music', 'Музыка') + sw('haptics', 'Vibrate', 'Вибрация') +
         `<div class="sec">Этот забег</div>
-        <div class="achs" style="grid-template-columns:repeat(3,1fr)">
-          <div class="ach on" style="min-height:0"><span>событий</span><b>${s.stats_.cards}</b></div>
-          <div class="ach on" style="min-height:0"><span>вылазок</span><b>${s.stats_.sorties}</b></div>
-          <div class="ach on" style="min-height:0"><span>создано</span><b>${s.stats_.crafted}</b></div>
+        <div class="runstats">
+          <div><b>${s.stats_.cards}</b><span>${plural(s.stats_.cards, 'событие', 'события', 'событий')}</span></div>
+          <div><b>${s.stats_.sorties}</b><span>${plural(s.stats_.sorties, 'вылазка', 'вылазки', 'вылазок')}</span></div>
+          <div><b>${s.stats_.crafted}</b><span>создано</span></div>
         </div>
         <div class="note">${icon('Info', { size: 14 })}<span>Свайп или стрелки ← → для выбора. Прогресс сохраняется автоматически.</span></div>`;
       body.onclick = (e) => {

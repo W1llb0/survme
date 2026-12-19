@@ -460,6 +460,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .recipe .tag.no { color: #f0a796; box-shadow: inset 0 0 0 1px rgba(240, 167, 150, 0.4); }
 .recipe .tag.ok { color: #cfe6f2; box-shadow: inset 0 0 0 1px rgba(150, 230, 200, 0.4); }
 .recipe .btn { background: #cfe6f2; color: #0e1b23; }
+.recipe .btn.sq { width: 44px; height: 44px; }
 
 /* --- постройки и люди --- */
 .bcard { display: flex; gap: 12px; padding: 10px; margin-bottom: 8px; background: var(--soot); clip-path: var(--notch); animation: slotIn 0.35s var(--ease) both; }
@@ -524,7 +525,6 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .mlist { display: flex; flex-direction: column; }
 .mitem { display: flex; align-items: center; gap: 14px; padding: 15px 4px; border-bottom: 1px solid var(--line); text-align: left; transition: background 0.2s, padding 0.3s var(--ease); }
 .mitem:first-child { border-top: 1px solid var(--line); }
-.mitem .num { font-family: var(--mono); font-size: 10.5px; color: var(--ash); width: 20px; }
 .mitem .nm { flex: 1; font-family: var(--display); font-size: 21px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; }
 .mitem .sub { font-family: var(--mono); font-size: 10.5px; color: var(--ash); text-align: right; }
 .mitem .ic { color: var(--ash); }
@@ -711,3 +711,25 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   .dock { margin-top: 6px; }
   .plate { height: 46px; }
 }
+
+/* подписи предметов в сетке */
+.grid .slot .iart { width: 62%; height: 62%; margin-top: -14%; }
+.grid .slot .q { top: 4px; bottom: auto; right: 6px; }
+.grid .slot .nm { position: absolute; z-index: 1; left: 4px; right: 4px; bottom: 5px; font-family: var(--mono); font-size: 9px; line-height: 1.1; text-align: center; color: var(--dust); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grid .slot.sel .nm { color: var(--bone); }
+.btn.all { flex: none; width: 46px; padding: 0; flex-direction: column; gap: 0; line-height: 1; font-family: var(--mono); font-size: 12px; letter-spacing: 0; }
+.btn.all small { font-size: 8.5px; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.7; }
+
+/* на карте-результате главная кнопка одна — «Далее» */
+.opt.next { background: var(--ember); color: #1d0e05; }
+.opt.next .opt-h, .opt.next .opt-h .ic { color: #1d0e05; }
+.opt.next.active { background: var(--ember-2); }
+.dock.quiet .plate.primary { background: color-mix(in srgb, var(--soot) 88%, transparent); color: var(--dust); box-shadow: inset 0 -2px 0 var(--ember); }
+.dock.quiet .plate.primary .ic { color: var(--bone); opacity: 0.8; }
+
+/* статистика забега в паузе */
+.runstats { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.runstats div { display: flex; flex-direction: column; gap: 4px; padding: 10px 4px 9px 12px; }
+.runstats div + div { border-left: 1px solid var(--line); }
+.runstats b { font-family: var(--display); font-weight: 500; font-size: 26px; line-height: 1; }
+.runstats span { font-size: 12px; font-style: italic; color: var(--dust); }
