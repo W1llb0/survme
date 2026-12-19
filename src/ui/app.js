@@ -163,7 +163,7 @@ function openCharSelect() {
           return `<div class="pcard ${open ? '' : 'locked'}" data-c="${id}" style="--r:${[-1.2, 0.9, -0.6, 1.3, -0.9][i % 5]}deg">
             <div class="tape" style="--tr:${[-3, 2, -1, 3][i % 4]}deg"></div>
             <div class="photo">${charArt(id)}</div>
-            ${open ? '' : `<div class="lock"><div class="stamp">${icon('Lock', { size: 15 })} ${c.cost}</div></div>`}
+            ${open ? '' : `<div class="lock"><div class="stamp">${icon('Lock', { size: 15 })} ${c.cost}</div><small>очков наследия</small></div>`}
             <h3>${c.name}</h3><p>${c.desc}</p><div class="kit-h">в рюкзаке</div><div class="kit">${kitTags(c.start)}</div>
           </div>`;
         }).join('')}</div><div class="dots">${ids.map(() => '<i></i>').join('')}</div>`;
@@ -536,7 +536,8 @@ function optPanel(c, side) {
   const roll = c.chance !== undefined;
   const pct = roll ? Math.round(c.chance * 100) : 0;
   let html = `<div class="opt-h">${side === 'left' ? icon('ChevronLeft', { size: 16 }) : ''}<span>${esc(c.label)}</span>${side === 'right' ? icon('ChevronRight', { size: 16 }) : ''}</div>`;
-  const now = (c.gated ? `<span class="ef gold">${icon('Sparkles', { size: 12 })}<em>особый путь</em></span>` : '') + fxList(c.now);
+  if (c.gated) html += `<span class="opt-sp">${icon('Sparkles', { size: 11 })}особый путь</span>`;
+  const now = fxList(c.now);
   if (now) html += `<div class="opt-fx">${now}</div>`;
   if (roll) {
     html += `<div class="opt-roll" style="--oc:${oddsColor(c.chance)}"><span class="meter-s"><i style="width:${pct}%"></i></span><b>${pct}%</b><span class="k">${KIND_NAMES[c.kind] || ''}${c.helpers?.length ? ` · ${esc(c.helpers.slice(0, 2).join(', '))}` : ''}</span></div>`;
@@ -544,7 +545,7 @@ function optPanel(c, side) {
     html += `<div class="opt-br ok"><span class="mk">${icon('Check', { size: 11, stroke: 3 })}</span>${ok || '<span class="ef flat wide"><em>ничего</em></span>'}</div>`;
     html += `<div class="opt-br fail"><span class="mk">${icon('X', { size: 11, stroke: 3 })}</span>${fail || '<span class="ef flat wide"><em>обошлось</em></span>'}</div>`;
   }
-  if (!now && !roll) html += `<div class="opt-fx"><span class="ef flat wide"><em>без последствий</em></span></div>`;
+  if (!now && !roll && !c.gated) html += `<div class="opt-fx"><span class="ef flat wide"><em>без последствий</em></span></div>`;
   return html;
 }
 
@@ -783,6 +784,9 @@ function flash(kind) {
 const toastBox = () => $('.toasts') || document.body.appendChild(Object.assign(document.createElement('div'), { className: 'toasts' }));
 function toast(text, ic = 'Info', kind = '') {
   const box = toastBox();
+  // в игре — сразу под HUD, чтобы не закрывать показатели в момент изменения
+  const hud = !sheet && $('.screen.game .hud');
+  box.style.top = hud ? `${Math.round(hud.getBoundingClientRect().bottom + 8)}px` : '';
   if (box.children.length > 3) box.firstChild.remove();
   const t = document.createElement('div');
   t.className = `toast ${kind}`;
@@ -1074,7 +1078,7 @@ function mapSvg(sel, visible) {
       ${sel === id ? `<circle class="pulse" r="13" fill="none" stroke="${col}" stroke-width="1.5"/>` : ''}
       <circle r="13" fill="#161310" stroke="${col}" stroke-width="${sel === id ? 2.2 : 1.4}"/>
       <g transform="translate(-7 -7)" color="${locked ? '#6e6558' : '#e9dfc9'}">${icon(locked ? 'Lock' : L.icon, { size: 14, stroke: 1.8 })}</g>
-      <text y="26" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" letter-spacing=".08em" fill="${sel === id ? '#ffad6b' : 'rgba(232,220,194,.6)'}">${(MAP_SHORT[id] || L.name).toUpperCase()}</text>
+      <text y="26" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" letter-spacing=".06em" fill="${sel === id ? '#ffad6b' : locked ? 'rgba(232,220,194,.5)' : 'rgba(232,220,194,.82)'}">${(MAP_SHORT[id] || L.name).toUpperCase()}</text>
     </g>`;
   }
   return `<svg class="map" viewBox="0 0 340 236" xmlns="http://www.w3.org/2000/svg">
