@@ -269,7 +269,11 @@ export class Game extends Emitter {
       out.push({ k: 'stat', s: k, d: Math.round(d), raw: fx[k] });
     }
     if (fx.give) for (const [id, n] of Object.entries(fx.give)) out.push({ k: 'item', id, n });
-    if (fx.take) for (const [id, n] of Object.entries(fx.take)) out.push({ k: 'item', id, n: -n });
+    if (fx.take) for (const [id, n] of Object.entries(fx.take)) {
+      const have = s.mode === 'sortie' ? s.bag[id] || 0 : this.countAll(id);
+      const t = Math.min(n, have);
+      if (t > 0) out.push({ k: 'item', id, n: -t });
+    }
     if (fx.loot) out.push({ k: 'loot', table: typeof fx.loot === 'string' ? fx.loot : fx.loot.table, n: typeof fx.loot === 'string' ? 1 : fx.loot.n || 1 });
     (fx.status || []).forEach((id) => out.push({ k: 'status', id }));
     (fx.cure || []).forEach((id) => out.push({ k: 'cure', id, active: id in s.statuses }));

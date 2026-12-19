@@ -5,6 +5,8 @@ import { LOCATIONS, BUILDINGS, RECIPES, COMPANIONS, CHARACTERS, PERKS, ENDINGS, 
 import { ALL_CARDS } from '../data/cards/index.js';
 import { getMeta, saveMeta, buyPerk, unlockChar, finishRun, ACHIEVEMENTS, todayKey } from '../core/meta.js';
 import { icon } from './icons.js';
+import { itemArt } from './items-art.js';
+const iico = (id, size = 24) => itemArt(id, size) || icon(ITEMS[id]?.icon || 'Package', { size: Math.round(size * 0.6) });
 import { art, installArtDefs } from './art.js';
 import { glyph, dial, tally, installNoise } from './glyphs.js';
 import { audio, haptic } from './audio.js';
@@ -138,7 +140,7 @@ function charArt(id) {
 }
 
 function kitTags(start) {
-  return Object.entries(start).map(([it, n]) => `<span class="tag">${icon(ITEMS[it].icon, { size: 12 })}${ITEMS[it].name}${n > 1 ? ` <b>×${n}</b>` : ''}</span>`).join('');
+  return Object.entries(start).map(([it, n], i) => `<span class="kt" style="--r:${((i * 37) % 9) - 4}deg">${iico(it, 40)}${n > 1 ? `<b>×${n}</b>` : ''}<em>${ITEMS[it].name}</em></span>`).join('');
 }
 
 function openCharSelect() {
@@ -160,7 +162,7 @@ function openCharSelect() {
             <div class="tape" style="--tr:${[-3, 2, -1, 3][i % 4]}deg"></div>
             <div class="photo">${charArt(id)}</div>
             ${open ? '' : `<div class="lock"><div class="stamp">${icon('Lock', { size: 15 })} ${c.cost}</div></div>`}
-            <h3>${c.name}</h3><p>${c.desc}</p><div class="kit">${kitTags(c.start)}</div>
+            <h3>${c.name}</h3><p>${c.desc}</p><div class="kit-h">в рюкзаке</div><div class="kit">${kitTags(c.start)}</div>
           </div>`;
         }).join('')}</div><div class="dots">${ids.map(() => '<i></i>').join('')}</div>`;
         const strip = body.querySelector('.chars');
@@ -352,14 +354,14 @@ function updateHud() {
   const dock = $('#dock');
   if (s.mode === 'sortie') {
     dock.className = 'dock two';
-    dock.innerHTML = `<button class="plate" data-a="bag">${icon('Backpack', { size: 19 })}Рюкзак</button><button class="plate danger" data-a="retreat">${icon('Undo2', { size: 19 })}Отступить</button>`;
+    dock.innerHTML = `<button class="plate" data-a="bag">${itemArt('backpack_big', 30)}Рюкзак</button><button class="plate danger" data-a="retreat">${icon('Undo2', { size: 19 })}Отступить</button>`;
   } else {
     const canBuild = Object.keys(BUILDINGS).filter((b) => game.buildState(b).can).length;
     const lowSupplies = (s.stats.food < 30 && foodItems('food').length) || (s.stats.water < 30 && foodItems('water').length);
     dock.className = 'dock';
-    dock.innerHTML = `<button class="plate" data-a="bag">${icon('Archive', { size: 19 })}Запасы${lowSupplies ? '<span class="badge warn">!</span>' : ''}</button>
-      <button class="plate" data-a="camp">${icon('Hammer', { size: 19 })}Лагерь${canBuild ? `<span class="badge">${canBuild}</span>` : ''}</button>
-      <button class="plate primary" data-a="map">${icon('Map', { size: 19 })}Вылазка</button>`;
+    dock.innerHTML = `<button class="plate" data-a="bag">${itemArt('backpack_big', 30)}Запасы${lowSupplies ? '<span class="badge warn">!</span>' : ''}</button>
+      <button class="plate" data-a="camp">${itemArt('ui_tent', 30)}Лагерь${canBuild ? `<span class="badge">${canBuild}</span>` : ''}</button>
+      <button class="plate primary" data-a="map">${itemArt('map', 30)}Вылазка</button>`;
   }
 }
 
@@ -436,7 +438,7 @@ function fxChip(e, { big = false } = {}) {
   const sign = (d) => (d > 0 ? '+' : '−') + Math.abs(d);
   switch (e.k) {
     case 'stat': if (!e.d) return ''; return chip(e.d > 0 ? 'up' : 'down', icon(STAT_INFO[e.s].icon, { size: sz, stroke: 2.4 }), sign(e.d), '', STAT_C[e.s]);
-    case 'item': return chip(e.n > 0 ? 'up' : 'down', icon(ITEMS[e.id].icon, { size: sz }), sign(e.n), ITEMS[e.id].name);
+    case 'item': return chip(`${e.n > 0 ? 'up' : 'down'} it`, iico(e.id, big ? 32 : 28), sign(e.n), ITEMS[e.id].name);
     case 'loot': return chip('up', icon('PackageOpen', { size: sz }), e.n > 1 ? `×${e.n}` : '', `добыча: ${LOOT_NAME[e.table] || e.table}`);
     case 'status': return chip('down', icon(STATUSES[e.id].icon, { size: sz }), '', STATUSES[e.id].name);
     case 'cure': return chip(e.active ? 'up' : 'flat', icon(STATUSES[e.id].icon, { size: sz }), '', `лечит: ${STATUSES[e.id].name.toLowerCase()}`);
@@ -741,7 +743,7 @@ function processLog(log, { skipItems = false, used } = {}) {
   if (used) audio.play('use');
   let itemSound = false;
   for (const e of log) {
-    if (e.t === 'item' && !e.quiet && !skipItems) { toast(`${e.n > 0 ? '+' : '−'}${Math.abs(e.n)} ${ITEMS[e.id].name}${e.raid ? ' · украдено' : ''}`, ITEMS[e.id].icon, e.n > 0 ? 'good' : 'bad'); if (e.n > 0) itemSound = true; }
+    if (e.t === 'item' && !e.quiet && !skipItems) { toast(`${e.n > 0 ? '+' : '−'}${Math.abs(e.n)} ${ITEMS[e.id].name}${e.raid ? ' · украдено' : ''}`, iico(e.id, 26), e.n > 0 ? 'good' : 'bad'); if (e.n > 0) itemSound = true; }
     if (e.t === 'drop') toast(`Рюкзак полон: ${ITEMS[e.id].name} ×${e.n} брошено`, 'Backpack', 'bad');
     if (e.t === 'status' && !e.quiet) toast(e.add ? `${STATUSES[e.id].name}!` : `Прошло: ${STATUSES[e.id].name.toLowerCase()}`, STATUSES[e.id].icon, e.add ? 'bad' : 'good');
     if (e.t === 'comp') toast(e.add ? `${COMPANIONS[e.id].name} теперь с вами` : `${COMPANIONS[e.id].name} больше не с вами`, COMPANIONS[e.id].icon, e.add ? 'gold' : 'bad');
@@ -767,7 +769,7 @@ function logChips(log) {
 }
 
 function itemChip(id, n) {
-  return `<span class="tag ${n > 0 ? 'pos' : 'neg'}">${icon(ITEMS[id].icon, { size: 12 })}${ITEMS[id].name} <b>${n > 0 ? '+' : '−'}${Math.abs(n)}</b></span>`;
+  return `<span class="tag ${n > 0 ? 'pos' : 'neg'}">${iico(id, 18)}${ITEMS[id].name} <b>${n > 0 ? '+' : '−'}${Math.abs(n)}</b></span>`;
 }
 
 function flash(kind) {
@@ -782,7 +784,7 @@ function toast(text, ic = 'Info', kind = '') {
   if (box.children.length > 3) box.firstChild.remove();
   const t = document.createElement('div');
   t.className = `toast ${kind}`;
-  t.innerHTML = `${icon(ic, { size: 15 })}<span>${esc(text)}</span>`;
+  t.innerHTML = `${ic.startsWith('<') ? ic : icon(ic, { size: 15 })}<span>${esc(text)}</span>`;
   box.appendChild(t);
   setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 350); }, 2400);
 }
@@ -865,7 +867,7 @@ function useTags(it, compact = false) {
 
 function slotHtml(id, n, sel, i = 0) {
   const it = ITEMS[id];
-  return `<button class="slot ${sel ? 'sel' : ''}" data-item="${id}" style="--c:${CAT_COLOR[it.cat]};animation-delay:${Math.min(i, 16) * 14}ms" aria-label="${it.name}">${it.w === 0 ? `<span class="w0">${icon('Feather', { size: 10 })}</span>` : ''}${icon(it.icon, { size: 22, stroke: 1.7 })}<span class="q">${n}</span></button>`;
+  return `<button class="slot ${sel ? 'sel' : ''}" data-item="${id}" style="--c:${CAT_COLOR[it.cat]};animation-delay:${Math.min(i, 16) * 14}ms" aria-label="${it.name}">${it.w === 0 ? `<span class="w0">${icon('Feather', { size: 10 })}</span>` : ''}${iico(id, 44)}<span class="q">${n}</span></button>`;
 }
 
 function openInventory(start = 'bag') {
@@ -917,7 +919,7 @@ function openInventory(start = 'bag') {
         actions += `<button class="btn" data-move="1">${icon(to === 'bag' ? 'Backpack' : 'Archive', { size: 15 })}${to === 'bag' ? 'В рюкзак' : 'В схрон'}</button>`;
         if (n > 1) actions += `<button class="btn sq" data-move="all" aria-label="Всё">×${n}</button>`;
       } else actions += `<button class="btn ghost" data-drop>${icon('Trash2', { size: 15 })}Бросить</button>`;
-      return `<div class="detail"><div class="slot big-slot" style="--c:${CAT_COLOR[it.cat]};animation:none">${icon(it.icon, { size: 28, stroke: 1.6 })}<span class="q">${n}</span></div>
+      return `<div class="detail"><div class="slot big-slot" style="--c:${CAT_COLOR[it.cat]};animation:none">${iico(sel, 62)}<span class="q">${n}</span></div>
         <div style="flex:1;min-width:0"><h3>${it.name}<small>${CATEGORIES[it.cat].name.toLowerCase()}</small></h3><p>${it.desc || ''}</p><div class="efx">${useTags(it)}</div></div></div>
         <div class="detail-actions">${actions}</div>`;
     },
@@ -961,7 +963,7 @@ function openQuickUse(stat, anchor) {
     const max = stat === 'health' ? s.maxHealth : 100;
     pop.innerHTML = `<div class="pop-head" style="color:${STAT_C[stat]}">${icon(info.icon, { size: 15 })}${info.name}<span class="v">${Math.round(s.stats[stat])} / ${max}</span></div>` + (ids.length ? ids.slice(0, 5).map((id) => {
       const it = ITEMS[id];
-      return `<div class="qrow"><div class="slot" style="--c:${CAT_COLOR[it.cat]}">${icon(it.icon, { size: 18 })}<span class="q">${game.count(id)}</span></div><div class="nm">${it.name}<div class="efx">${useTags(it, true)}</div></div><button class="btn sm good" data-q="${id}">Исп.</button></div>`;
+      return `<div class="qrow"><div class="slot" style="--c:${CAT_COLOR[it.cat]}">${iico(id, 34)}<span class="q">${game.count(id)}</span></div><div class="nm">${it.name}<div class="efx">${useTags(it, true)}</div></div><button class="btn sm good" data-q="${id}">Исп.</button></div>`;
     }).join('') : `<div class="empty" style="padding:14px 6px">${icon('PackageOpen', { size: 22, stroke: 1.5 })}${s.mode === 'sortie' ? 'В рюкзаке нечего использовать.' : 'Нечего использовать. Нужна вылазка.'}</div>`);
   };
   render();
@@ -980,7 +982,7 @@ function openQuickUse(stat, anchor) {
 
 // ---------- Лагерь ----------
 function costTags(cost, have) {
-  return Object.entries(cost).map(([id, n]) => `<span class="tag ${have[id] >= n ? 'ok' : 'no'}">${icon(ITEMS[id].icon, { size: 11 })}${ITEMS[id].name} <b>${Math.min(have[id], n)}/${n}</b></span>`).join('');
+  return Object.entries(cost).map(([id, n]) => `<span class="tag ${have[id] >= n ? 'ok' : 'no'}">${iico(id, 18)}${ITEMS[id].name} <b>${Math.min(have[id], n)}/${n}</b></span>`).join('');
 }
 
 function openCamp() {
@@ -1004,7 +1006,7 @@ function openCamp() {
           if (r.group !== lastGroup) { html += `<div class="sec">${r.group}</div>`; lastGroup = r.group; }
           const [outId, outN] = Object.entries(r.out)[0];
           const it = ITEMS[outId];
-          html += `<div class="recipe ${st.can ? '' : 'off'}" style="animation-delay:${Math.min(i, 14) * 15}ms"><div class="out">${icon(it.icon, { size: 22, stroke: 1.4 })}${outN > 1 ? `<span class="q">×${outN}</span>` : ''}</div>
+          html += `<div class="recipe ${st.can ? '' : 'off'}" style="animation-delay:${Math.min(i, 14) * 15}ms"><div class="out">${iico(outId, 44)}${outN > 1 ? `<span class="q">×${outN}</span>` : ''}</div>
             <div class="main"><div class="name">${it.name}</div><div class="ins">${costTags(r.in, st.have)}<span class="tag">${icon('Clock', { size: 11 })}${r.hours} ч</span>${!st.benchOk ? `<span class="tag no">${icon('Hammer', { size: 11 })}верстак ${r.bench}</span>` : ''}</div></div>
             <button class="btn sm sq" data-craft="${r.id}" ${st.can ? '' : 'disabled'} aria-label="Создать">${icon('Hammer', { size: 15 })}</button></div>`;
         });

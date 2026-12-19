@@ -547,8 +547,13 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .pcard .photo { aspect-ratio: 300 / 280; height: auto; }
 .pcard h3 { margin: 12px 4px 0; font-family: var(--display); font-size: 22px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
 .pcard p { margin: 4px 4px 10px; font-size: 13px; line-height: 1.4; color: #4e4232; }
-.pcard .kit { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 4px; }
-.pcard .kit .tag { color: var(--paper-ink); box-shadow: inset 0 0 0 1px rgba(42, 33, 24, 0.25); background: rgba(42, 33, 24, 0.05); }
+.pcard .kit-h { margin: 2px 4px 6px; font-family: var(--mono); font-size: 9px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--paper-dim); display: flex; align-items: center; gap: 8px; }
+.pcard .kit-h::after { content: ''; flex: 1; border-top: 1px dashed rgba(42, 33, 24, 0.3); }
+.pcard .kit { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px 4px; margin: 0 4px; }
+.pcard .kt { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.pcard .kt .iart { width: 44px; height: 44px; transform: rotate(var(--r)); filter: drop-shadow(0 2px 1.5px rgba(40, 25, 10, 0.35)); }
+.pcard .kt b { position: absolute; top: 0; right: 4px; font-family: var(--mono); font-size: 10px; color: var(--paper-ink); background: #f3e8cf; padding: 0 3px; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.pcard .kt em { max-width: 100%; font-style: normal; font-family: var(--mono); font-size: 8.5px; line-height: 1.15; text-align: center; color: var(--paper-ink); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .pcard.sel { box-shadow: 0 0 0 2px var(--ember), 0 18px 34px rgba(0, 0, 0, 0.6); }
 .pcard .lock { position: absolute; inset: 9px 9px auto 9px; aspect-ratio: 300 / 280; display: grid; place-items: center; background: rgba(10, 8, 6, 0.55); z-index: 3; }
 .pcard .lock .stamp { position: static; transform: rotate(-8deg); animation: none; font-size: 20px; --sc: var(--gold); mix-blend-mode: normal; }
@@ -640,3 +645,23 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .dock { position: relative; }
 .dock::before { content: ''; position: absolute; z-index: -1; left: -14px; right: -14px; top: -30px; bottom: calc(-1 * (var(--safe-b) + 10px)); background: linear-gradient(to top, rgba(14, 12, 10, 0.9), transparent); pointer-events: none; }
 .stat:last-child .stat-delta { left: auto; right: calc(50% + 15px); }
+
+/* ---------- иллюстрированные предметы ---------- */
+.iart { flex: none; display: block; overflow: visible; }
+.slot .iart { position: relative; z-index: 1; width: 74%; height: 74%; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45)); transition: transform 0.25s var(--spring); }
+.slot.sel .iart { transform: scale(1.08) rotate(-4deg); }
+.slot::after { background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--c) 22%, rgba(255, 230, 190, 0.12)), transparent 68%); }
+.big-slot .iart { width: 82%; height: 82%; }
+.recipe .out .iart { width: 88%; height: 88%; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.5)); }
+.recipe.off .out .iart { filter: grayscale(0.7) brightness(0.7); }
+.ef .iart, .tag .iart { margin: -5px -2px -5px -4px; }
+.card .ef .iart { margin: -5px -1px -5px -4px; }
+.toast .iart { margin: -6px -2px -6px -4px; }
+.plate .iart { margin: -6px -2px -4px -6px; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.4)); transition: transform 0.3s var(--spring); }
+.plate:active .iart { transform: scale(1.12) rotate(-6deg); }
+.plate.primary .iart { filter: drop-shadow(0 2px 1px rgba(80, 30, 0, 0.45)); }
+.ef.it { height: 28px; padding-left: 2px; }
+.ef.it .iart { margin: -4px -1px -4px -1px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35)); }
+.card .ef.it { height: 30px; }
+.opt-fx, .opt-br { row-gap: 4px; }
+.opt .ef { height: 28px; } .opt .ef:not(.it) { padding-left: 7px; }
