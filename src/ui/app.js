@@ -38,6 +38,15 @@ const LOC_ART = { suburbs: 'house', supermarket: 'building', forest: 'tree', hos
 const MAP_POS = { camp: [168, 128], suburbs: [112, 92], supermarket: [236, 98], forest: [58, 168], hospital: [268, 54], factory: [292, 160], police: [196, 40], metro: [126, 36], military: [42, 52], tower: [262, 206] };
 
 const MAP_SHORT = { police: 'Участок', military: 'Военная база' };
+// ступени угрозы: с 60% при отступлении может догнать погоня, на 100% — засада
+const THREAT_TIERS = [
+  { at: 0, name: 'тихо', c: 'var(--olive)' },
+  { at: 30, name: 'настороже', c: 'var(--gold)' },
+  { at: 60, name: 'опасно', c: 'var(--ember)', warn: 'Угроза высокая: при отступлении может догнать погоня' },
+  { at: 85, name: 'засада близко', c: 'var(--blood)', warn: 'Угроза почти 100%: дальше — засада' },
+];
+const threatTier = (t) => THREAT_TIERS.reduce((a, x, i) => (t >= x.at ? i : a), 0);
+let lastThreat = null;
 
 let world = null;
 let app = null;
@@ -67,6 +76,10 @@ export function initApp(w) {
 // =================== Главное меню ===================
 function showMenu() {
   closeSheet(true);
+  lastThreat = null;
+  audio.setThreat(0);
+  document.body.style.setProperty('--threat', '0');
+  document.body.classList.remove('threat-high');
   const m = getMeta();
   const save = game.hasSave();
   const dk = todayKey();
@@ -348,11 +361,28 @@ function updateHud() {
   if (s.mode === 'sortie' && s.sortie) {
     const L = LOCATIONS[s.sortie.loc];
     const t = Math.round(s.sortie.threat);
-    const c = t >= 75 ? 'var(--blood)' : t >= 45 ? 'var(--ember)' : 'var(--gold)';
-    sb.innerHTML = `<div class="sortie"><div class="where">${icon(L.icon, { size: 17 })}<b>${L.name}</b></div>
-      <div class="threat" style="--c:${c}"><div class="label"><span>Угроза</span><b>${t}%</b></div><div class="meter">${Array.from({ length: 20 }, (_, i) => `<i class="${i < Math.round(t / 5) ? 'on' : ''}"></i>`).join('')}</div></div>
-      <span class="bagw">${icon('Backpack', { size: 13 })}${game.bagWeight()}/${s.capacity}</span></div>`;
-  } else sb.innerHTML = '';
+    const ti = threatTier(t);
+    const T = THREAT_TIERS[ti];
+    const prev = lastThreat ?? t;
+    const on = Math.round(t / 5), was = Math.round(prev / 5);
+    sb.innerHTML = `<div class="sortie tier-${ti}" style="--c:${T.c}" role="meter" aria-label="Угроза" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${t}" aria-valuetext="${t}%, ${T.name}">
+      <div class="sortie-top"><span class="where">${icon(L.icon, { size: 15 })}${L.name}</span><span class="tier">${T.name}</span><span class="bagw">${icon('Backpack', { size: 14 })}${game.bagWeight()}/${s.capacity}</span></div>
+      <div class="threat"><span class="th-ic">${icon('Siren', { size: 18 })}</span><div class="meter">${Array.from({ length: 20 }, (_, i) => `<i class="${i < on ? 'on' : ''}${i >= was && i < on ? ' new' : ''}${i === 11 ? ' mark' : ''}"></i>`).join('')}</div><b class="tp">${t}<small>%</small></b>${t !== prev ? `<span class="th-d ${t > prev ? 'up' : 'down'}">${t > prev ? '+' : '−'}${Math.abs(t - prev)}</span>` : ''}</div></div>`;
+    if (lastThreat !== null && ti !== threatTier(prev)) {
+      if (ti > threatTier(prev)) { audio.play('threat'); if (getMeta().settings.haptics) haptic([30, 60, 30]); if (T.warn) toast(T.warn, 'Siren', 'bad'); }
+      else audio.play('calm');
+    }
+    lastThreat = t;
+    audio.setThreat(t);
+    document.body.style.setProperty('--threat', (t / 100).toFixed(2));
+    document.body.classList.toggle('threat-high', ti >= 3);
+  } else {
+    sb.innerHTML = '';
+    lastThreat = null;
+    audio.setThreat(0);
+    document.body.style.setProperty('--threat', '0');
+    document.body.classList.remove('threat-high');
+  }
   const dock = $('#dock');
   if (s.mode === 'sortie') {
     dock.className = 'dock two';
@@ -384,7 +414,7 @@ function syncWorld(instant = false) {
   world.setWeather(s.weather);
   world.setSeason(s.season);
   world.setCamp({ buildings: s.buildings, companions: s.companions });
-  audio.setEnv({ mode: s.mode, weather: s.weather });
+  audio.setEnv({ mode: s.mode, weather: s.weather, night: game.isNight });
   const sceneId = s.mode === 'sortie' && s.sortie ? LOCATIONS[s.sortie.loc].scene : 'camp';
   const variant = s.mode === 'sortie' && s.sortie ? s.sortie.loc : null;
   if (lastMode !== null && lastMode !== sceneId + variant && !instant) {
@@ -502,6 +532,8 @@ function renderCard(force = false) {
     </div>
     <div class="face back"><div class="seal">SURV<br>ME</div></div>`;
   deck.appendChild(el);
+  fitCard(el);
+  cardRO?.observe(el);
   el.addEventListener('animationend', (e) => { if (e.animationName === 'flipIn') el.classList.remove('flip-in'); });
   updateCardMeta(v);
   attachSwipe(el);
@@ -509,6 +541,23 @@ function renderCard(force = false) {
   world.setLean(0);
   maybeSwipeHint(v);
 }
+
+// Длинный текст и много эффектов: сначала ужимаем картинку, потом шрифт — но ничего не обрезаем
+function fitCard(el = $('.card')) {
+  const front = el?.querySelector('.front');
+  if (!front) return;
+  let fz = 1;
+  el.style.setProperty('--fz', fz);
+  el.classList.remove('tight');
+  if (front.scrollHeight <= front.clientHeight + 1) return;
+  el.classList.add('tight');
+  while (front.scrollHeight > front.clientHeight + 1 && fz > 0.74) {
+    fz -= 0.04;
+    el.style.setProperty('--fz', fz.toFixed(2));
+  }
+}
+// размер карты меняется вместе с HUD, панелями вариантов и окном — подгоняем заново
+const cardRO = typeof ResizeObserver !== 'undefined' ? new ResizeObserver((list) => list.forEach((e) => e.target.isConnected && fitCard(e.target))) : null;
 
 function resultLedger(log) {
   const stats = {}, items = {};
@@ -660,7 +709,7 @@ function attachSwipe(el) {
     setPreview(dx, w);
     world.setLean(dx / w);
     const over = Math.abs(dx) > w * 0.3;
-    if (over !== crossed) { crossed = over; if (over && getMeta().settings.haptics) haptic(8); }
+    if (over !== crossed) { crossed = over; if (over) { audio.play('edge'); if (getMeta().settings.haptics) haptic(8); } }
   });
   const end = (e) => {
     if (!active || e.pointerId !== pid) return;
@@ -1081,7 +1130,7 @@ function mapSvg(sel, visible) {
       ${sel === id ? `<circle class="pulse" r="13" fill="none" stroke="${col}" stroke-width="1.5"/>` : ''}
       <circle r="13" fill="#161310" stroke="${col}" stroke-width="${sel === id ? 2.2 : 1.4}"/>
       <g transform="translate(-7 -7)" color="${locked ? '#6e6558' : '#e9dfc9'}">${icon(locked ? 'Lock' : L.icon, { size: 14, stroke: 1.8 })}</g>
-      <text y="26" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" letter-spacing=".06em" fill="${sel === id ? '#ffad6b' : locked ? 'rgba(232,220,194,.5)' : 'rgba(232,220,194,.82)'}">${(MAP_SHORT[id] || L.name).toUpperCase()}</text>
+      <text y="26" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" letter-spacing=".04em" fill="${sel === id ? '#ffad6b' : locked ? 'rgba(232,220,194,.5)' : 'rgba(232,220,194,.82)'}">${(MAP_SHORT[id] || L.name).toUpperCase()}</text>
     </g>`;
   }
   return `<svg class="map" viewBox="0 0 340 236" xmlns="http://www.w3.org/2000/svg">
@@ -1092,7 +1141,7 @@ function mapSvg(sel, visible) {
     <path d="M-10 120 C 40 110 70 140 110 132 S 170 100 200 150 S 280 130 350 100" fill="none" stroke="rgba(94,172,203,.5)" stroke-width="1"/>
     ${roads}
     <g transform="translate(${cx} ${cy})"><circle r="30" fill="rgba(232,118,58,.06)"/><path d="M0 -12 L10 7 L-10 7 Z" fill="#e8763a"/><circle r="2.2" cy="2" fill="#1d0e05"/>
-      <text y="22" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#e8763a" letter-spacing=".12em">ЛАГЕРЬ</text></g>
+      <text y="22" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#e8763a" letter-spacing=".1em">ЛАГЕРЬ</text></g>
     ${pins}
     <g transform="translate(312 26)" stroke="rgba(232,220,194,.4)" fill="none"><circle r="11"/><path d="M0 -15 L3 0 L0 15 L-3 0 Z" fill="rgba(232,220,194,.25)"/></g>
     <text x="312" y="8" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="7" fill="rgba(232,220,194,.5)">С</text>
