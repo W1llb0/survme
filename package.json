@@ -1,0 +1,22 @@
+{
+  "name": "survme",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/icons.mjs && vite --host",
+    "build": "node scripts/icons.mjs && vite build",
+    "preview": "vite preview --host",
+    "validate": "node scripts/validate.mjs",
+    "icons": "node scripts/icons.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@fontsource-variable/unbounded": "^5.3.1",
+    "lucide": "^1.94.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.4"
+  }
+}
