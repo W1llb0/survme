@@ -285,15 +285,15 @@ function enterGame() {
         <button class="menu-btn" data-a="menu" aria-label="Пауза">${icon('Menu', { size: 18 })}</button>
       </div>
       <div class="stats" id="stats">
-        ${STAT_KEYS.map((k) => `<button class="stat" data-stat="${k}" aria-label="${STAT_INFO[k].name}"><span class="stat-dot"></span><div class="glyph" style="--c:${STAT_C[k]}">${glyph(k)}</div><span class="stat-val">0</span></button>`).join('')}
+        ${STAT_KEYS.map((k) => `<button class="stat" data-stat="${k}" aria-label="${STAT_INFO[k].name}"><span class="stat-dot"></span><div class="glyph" style="--c:${STAT_C[k]}">${glyph(k)}</div><span class="stat-val">0</span><span class="stat-delta"></span></button>`).join('')}
       </div>
       <div id="sortiebar"></div>
       <div class="statuses" id="statuses"></div>
     </div>
     <div class="stage">
-      <div class="prompt" id="prompt"><div class="speaker"><span></span></div><div class="prompt-text"></div></div>
-      <div class="deck" id="deck"><div class="edge e2"></div><div class="edge"></div></div>
-      <div class="choices" id="choices"></div>
+      <div class="deck-wrap"><div class="deck" id="deck"><div class="edge e2"></div><div class="edge"></div></div></div>
+      <div class="turn" id="turn"></div>
+      <div class="opts" id="choices"></div>
     </div>
     <div class="dock" id="dock"></div>
   </div>`;
@@ -392,16 +392,29 @@ function syncWorld(instant = false) {
 }
 
 // ---------- Карта события ----------
+const LOOT_NAME = { house: 'быт', food: 'провизия', medical: 'медицина', forest: 'лес', industrial: 'детали', police: 'оружейка', metro: 'ценности', military: 'армейское', junk: 'хлам', rare: 'редкое' };
+const FRAME_NAME = { photo: '', metal: 'Опасность', dossier: 'Люди', ticket: 'Сделка', tarot: 'Знак', letter: 'История', diary: 'Дневник', map: 'Маршрут' };
+let lastFrame = 'photo';
+
+function frameFor(v) {
+  if (v.kind === 'report') return 'diary';
+  if (v.kind === 'sortie_end') return 'map';
+  if (v.kind === 'result') return v.back ? 'photo' : lastFrame;
+  if (v.deck === 'story' || v.id?.startsWith('tut_') || v.id?.startsWith('intro_')) return 'letter';
+  return { danger: 'metal', people: 'dossier', trade: 'ticket', mystic: 'tarot' }[v.tone] || 'photo';
+}
+
 function cardArtFor(v) {
   const s = game.s;
+  const env = { weather: s.weather, night: game.isNight };
   if (v.kind === 'card') {
     lastArt = { id: v.id, icon: v.icon, deck: v.deck };
-    return art({ id: v.id, icon: v.icon, deck: v.deck, tone: v.tone });
+    return art({ id: v.id, icon: v.icon, deck: v.deck, tone: v.tone, ...env });
   }
-  if (v.kind === 'result' && v.back) return art({ id: 'home' + s.day, subject: 'tent', scene: 'camp', tone: 'good' });
-  if (v.kind === 'result') return art({ ...lastArt, tone: v.tone });
-  if (v.kind === 'report') return art({ id: 'dawn' + s.day, subject: s.weather === 'snow' ? 'snow' : s.weather === 'storm' ? 'storm' : 'sky', scene: 'camp', tone: s.season === 'winter' ? 'people' : 'good' });
-  if (v.kind === 'sortie_end') return art({ id: 'end' + s.sortie.loc + s.day, subject: 'walker', scene: LOC_SCENE[s.sortie.loc], tone: 'neutral' });
+  if (v.kind === 'result' && v.back) return art({ id: 'home' + s.day, subject: 'tent', scene: 'camp', tone: 'good', ...env });
+  if (v.kind === 'result') return art({ ...lastArt, tone: v.tone, ...env });
+  if (v.kind === 'report') return art({ id: 'dawn' + s.day, subject: s.weather === 'snow' ? 'snow' : s.weather === 'storm' ? 'storm' : 'sky', scene: 'camp', tone: s.season === 'winter' ? 'people' : 'good', weather: s.weather });
+  if (v.kind === 'sortie_end') return art({ id: 'end' + s.sortie.loc + s.day, subject: 'walker', scene: LOC_SCENE[s.sortie.loc], tone: 'neutral', ...env });
   return art({ id: 'x', tone: v.tone });
 }
 
@@ -416,6 +429,34 @@ function deckName(v) {
   return 'Лагерь';
 }
 
+// Одна плашка эффекта: иконка + значение, цвет — хорошо/плохо
+function fxChip(e, { big = false } = {}) {
+  const sz = big ? 14 : 12;
+  const chip = (cls, ic, val, name = '', color = '') => `<span class="ef ${cls}"${color ? ` style="--fc:${color}"` : ''}>${ic}${val !== '' ? `<b>${val}</b>` : ''}${name ? `<em>${esc(name)}</em>` : ''}</span>`;
+  const sign = (d) => (d > 0 ? '+' : '−') + Math.abs(d);
+  switch (e.k) {
+    case 'stat': if (!e.d) return ''; return chip(e.d > 0 ? 'up' : 'down', icon(STAT_INFO[e.s].icon, { size: sz, stroke: 2.4 }), sign(e.d), '', STAT_C[e.s]);
+    case 'item': return chip(e.n > 0 ? 'up' : 'down', icon(ITEMS[e.id].icon, { size: sz }), sign(e.n), ITEMS[e.id].name);
+    case 'loot': return chip('up', icon('PackageOpen', { size: sz }), e.n > 1 ? `×${e.n}` : '', `добыча: ${LOOT_NAME[e.table] || e.table}`);
+    case 'status': return chip('down', icon(STATUSES[e.id].icon, { size: sz }), '', STATUSES[e.id].name);
+    case 'cure': return chip(e.active ? 'up' : 'flat', icon(STATUSES[e.id].icon, { size: sz }), '', `лечит: ${STATUSES[e.id].name.toLowerCase()}`);
+    case 'comp': return chip('gold', icon(COMPANIONS[e.id].icon, { size: sz }), '', COMPANIONS[e.id].name);
+    case 'lose': return chip('down', icon('UserMinus', { size: sz }), '', e.id === 'random' ? 'потеря спутника' : COMPANIONS[e.id]?.name || 'спутник');
+    case 'build': return chip('down', icon('Hammer', { size: sz }), '', 'урон лагерю');
+    case 'raid': return chip('down', icon('Archive', { size: sz }), `−${e.n}`, 'из схрона');
+    case 'threat': return chip(e.d > 0 ? 'down' : 'up', icon('Siren', { size: sz }), sign(e.d), 'угроза');
+    case 'extend': return chip('flat', icon('Layers', { size: sz }), `+${e.n}`, 'событие');
+    case 'bp': return chip('gold', icon('ScrollText', { size: sz }), '', 'чертёж');
+    case 'home': return chip('flat', icon('House', { size: sz }), '', 'домой');
+    case 'hours': return chip('flat', icon('Clock', { size: sz }), `${e.h} ч`, '');
+    case 'story': return chip('flat', icon('BookOpen', { size: sz }), '', 'продолжение');
+    case 'ending': return chip('gold', icon('Crown', { size: sz }), '', 'финал');
+    case 'death': return chip('death', icon('Skull', { size: sz }), '', 'смерть');
+    default: return '';
+  }
+}
+const fxList = (list, o) => (list || []).map((e) => fxChip(e, o)).join('');
+
 function renderCard(force = false) {
   const v = game.view();
   const s = game.s;
@@ -423,39 +464,35 @@ function renderCard(force = false) {
   const key = JSON.stringify([s.current, s.cardCount, s.mode]);
   if (!force && key === cardKey) { updateCardMeta(v); return; }
   cardKey = key;
+  const frame = frameFor(v);
+  if (v.kind === 'card') lastFrame = frame;
   const [toneColor, toneName] = TONE[v.tone] || TONE.neutral;
-  const prompt = $('#prompt');
-  prompt.style.setProperty('--tone', toneColor);
-  prompt.classList.remove('swap');
-  void prompt.offsetWidth;
-  prompt.classList.add('swap');
-  prompt.querySelector('.speaker span').textContent = v.title;
-  const txt = prompt.querySelector('.prompt-text');
-  txt.textContent = v.text;
-  txt.classList.toggle('hand', v.kind === 'report');
-
   const deck = $('#deck');
   $$('.card', deck).forEach((c) => c.remove());
   const el = document.createElement('div');
-  el.className = 'card flip-in';
-  el.style.setProperty('--tilt', `${((s.cardCount || 0) % 3 - 1) * 0.8}deg`);
+  el.className = `card flip-in frame-${frame} kind-${v.kind}`;
+  el.style.setProperty('--tilt', `${((s.cardCount || 0) % 3 - 1) * 0.7}deg`);
   el.style.setProperty('--tone', toneColor);
   let stamp = '';
-  if (v.kind === 'result' && v.success === true) stamp = `<div class="stamp" style="--sc:#b7bf7c">Удача</div>`;
-  if (v.kind === 'result' && v.success === false) stamp = `<div class="stamp" style="--sc:#e0503f">Провал</div>`;
-  const chips = v.kind === 'result' ? logChips(v.log || []) : v.kind === 'report' ? Object.entries(v.gains).map(([id, n]) => itemChip(id, n)).join('') : '';
+  if (v.kind === 'result' && v.success === true) stamp = `<div class="stamp" style="--sc:#8f9a4a">Удача</div>`;
+  if (v.kind === 'result' && v.success === false) stamp = `<div class="stamp" style="--sc:#c9402f">Провал</div>`;
+  if (v.kind === 'result' && v.back) stamp = `<div class="stamp" style="--sc:#b98a2a">Дома</div>`;
+  let ledger = '';
+  if (v.kind === 'result') ledger = resultLedger(v.log || []);
+  if (v.kind === 'report') ledger = Object.keys(v.gains).length ? `<div class="ledger"><span class="lh">${icon('Sunrise', { size: 12 })}за ночь</span>${Object.entries(v.gains).map(([id, n]) => fxChip({ k: 'item', id, n }, { big: true })).join('')}</div>` : '';
   const no = v.kind === 'card' ? `№ ${pad(CARD_NO[v.id] || 0, 3)}` : `${pad(s.hour)}:00`;
+  const dn = deckName(v);
+  const sub = v.kind === 'card' ? FRAME_NAME[frame] || toneName : '';
+  const kick = `${esc(dn)}${sub && sub !== dn ? ` · ${sub}` : ''}`;
   el.innerHTML = `
     <div class="face front">
-      <div class="tape" style="--tr:${((s.cardCount || 0) % 5) - 2}deg"></div>
-      <div class="photo">${cardArtFor(v)}
-        <div class="choice left"><div class="t"></div><div class="m"></div></div>
-        <div class="choice right"><div class="t"></div><div class="m"></div></div>
-        <div class="odds left"></div><div class="odds right"></div>
+      <i class="deco d1"></i><i class="deco d2"></i><i class="deco d3"></i>
+      <div class="c-head"><span class="kick"><i class="mark"></i>${kick}</span><span class="no">${no}</span></div>
+      <div class="window">${cardArtFor(v)}
+        <div class="flag left"><span></span></div><div class="flag right"><span></span></div>
         ${stamp}
-        ${chips ? `<div class="loot">${chips}</div>` : ''}
       </div>
-      <div class="caption"><span style="display:flex;align-items:center;gap:7px"><i class="mark"></i><b>${esc(deckName(v))}</b>${v.kind === 'card' ? ` · ${toneName}` : ''}</span><span>${no}</span></div>
+      <div class="c-body"><h2>${esc(v.title)}</h2><p>${esc(v.text)}</p>${ledger}</div>
     </div>
     <div class="face back"><div class="seal">SURV<br>ME</div></div>`;
   deck.appendChild(el);
@@ -464,43 +501,67 @@ function renderCard(force = false) {
   attachSwipe(el);
   audio.play('flip');
   world.setLean(0);
+  maybeSwipeHint(v);
+}
+
+function resultLedger(log) {
+  const stats = {}, items = {};
+  const other = [];
+  for (const e of log) {
+    if (e.t === 'stat') stats[e.k] = (stats[e.k] || 0) + e.d;
+    if (e.t === 'item' && !e.quiet) items[e.id] = (items[e.id] || 0) + e.n;
+    if (e.t === 'status' && !e.quiet) other.push(e.add ? { k: 'status', id: e.id } : { k: 'cure', id: e.id, active: true });
+    if (e.t === 'comp') other.push(e.add ? { k: 'comp', id: e.id } : { k: 'lose', id: e.id });
+    if (e.t === 'bp') other.push({ k: 'bp' });
+    if (e.t === 'threat') other.push({ k: 'threat', d: e.d });
+    if (e.t === 'build' && e.d < 0) other.push({ k: 'build' });
+  }
+  const list = [
+    ...STAT_KEYS.filter((k) => Math.round(stats[k] || 0)).map((k) => ({ k: 'stat', s: k, d: Math.round(stats[k]) })),
+    ...Object.entries(items).filter(([, n]) => n).map(([id, n]) => ({ k: 'item', id, n })),
+    ...other,
+  ];
+  const drops = log.filter((e) => e.t === 'drop');
+  if (!list.length && !drops.length) return `<div class="ledger empty"><span class="lh">${icon('Minus', { size: 12 })}без последствий</span></div>`;
+  return `<div class="ledger">${list.map((e) => fxChip(e, { big: true })).join('')}${drops.map((d) => `<span class="ef down">${icon('Backpack', { size: 14 })}<em>${ITEMS[d.id].name} не влез</em></span>`).join('')}</div>`;
 }
 
 function oddsColor(p) { return p >= 0.65 ? '#b7bf7c' : p >= 0.4 ? '#e2b55a' : '#e0503f'; }
 
-function choiceTags(c) {
-  let m = '';
-  if (c.cost) m += Object.entries(c.cost).map(([id, n]) => `<span class="tag no">${icon(ITEMS[id].icon, { size: 12 })}−${n} ${ITEMS[id].name}</span>`).join('');
-  if (c.gated) m += `<span class="tag ok">${icon('Sparkles', { size: 12 })}особый путь</span>`;
-  if (c.risk) m += `<span class="tag no">${icon('TriangleAlert', { size: 12 })}угроза растёт</span>`;
-  if (c.helpers?.length) m += c.helpers.slice(0, 3).map((h) => `<span class="tag">${icon('Plus', { size: 10 })}${esc(h)}</span>`).join('');
-  return m;
+function optPanel(c, side) {
+  const roll = c.chance !== undefined;
+  const pct = roll ? Math.round(c.chance * 100) : 0;
+  let html = `<div class="opt-h">${side === 'left' ? icon('ChevronLeft', { size: 16 }) : ''}<span>${esc(c.label)}</span>${side === 'right' ? icon('ChevronRight', { size: 16 }) : ''}</div>`;
+  const now = (c.gated ? `<span class="ef gold">${icon('Sparkles', { size: 12 })}<em>особый путь</em></span>` : '') + fxList(c.now);
+  if (now) html += `<div class="opt-fx">${now}</div>`;
+  if (roll) {
+    html += `<div class="opt-roll" style="--oc:${oddsColor(c.chance)}"><span class="meter-s"><i style="width:${pct}%"></i></span><b>${pct}%</b><span class="k">${KIND_NAMES[c.kind] || ''}${c.helpers?.length ? ` · ${esc(c.helpers.slice(0, 2).join(', '))}` : ''}</span></div>`;
+    const ok = fxList(c.ok), fail = fxList(c.fail);
+    html += `<div class="opt-br ok"><span class="mk">${icon('Check', { size: 11, stroke: 3 })}</span>${ok || '<span class="ef flat wide"><em>ничего</em></span>'}</div>`;
+    html += `<div class="opt-br fail"><span class="mk">${icon('X', { size: 11, stroke: 3 })}</span>${fail || '<span class="ef flat wide"><em>обошлось</em></span>'}</div>`;
+  }
+  if (!now && !roll) html += `<div class="opt-fx"><span class="ef flat wide"><em>без последствий</em></span></div>`;
+  return html;
 }
 
 function updateCardMeta(v) {
   const el = $('.card');
   if (!el) return;
   for (const side of ['left', 'right']) {
-    const c = v[side];
-    const ch = el.querySelector(`.choice.${side}`);
-    ch.querySelector('.t').textContent = c.label;
-    ch.querySelector('.m').innerHTML = choiceTags(c);
-    const od = el.querySelector(`.odds.${side}`);
-    if (c.chance !== undefined) {
-      od.style.setProperty('--oc', oddsColor(c.chance));
-      od.innerHTML = `<div><b>${Math.round(c.chance * 100)}%</b><small>${KIND_NAMES[c.kind] || ''}</small></div>`;
-      od.dataset.has = '1';
-    } else { od.innerHTML = ''; delete od.dataset.has; }
+    const f = el.querySelector(`.flag.${side} span`);
+    if (f) f.textContent = v[side].label;
   }
   const single = v.kind !== 'card' && v.kind !== 'sortie_end';
   const h = $('#choices');
-  const p = (c) => (c.chance !== undefined ? `<span class="p" style="color:${oddsColor(c.chance)}">${Math.round(c.chance * 100)}%</span>` : '');
-  h.className = 'choices' + (single ? ' single' : '');
-  h.innerHTML = single
-    ? `<button class="cbtn" data-hint="right"><span class="l">${esc(v.right.label)}</span>${icon('ArrowRight', { size: 16 })}</button>`
-    : `<button class="cbtn left" data-hint="left">${icon('ChevronLeft', { size: 18 })}<span class="l">${esc(v.left.label)}</span>${p(v.left)}</button>
-       <span class="or">${icon('ArrowLeftRight', { size: 13 })}</span>
-       <button class="cbtn right" data-hint="right">${p(v.right)}<span class="l">${esc(v.right.label)}</span>${icon('ChevronRight', { size: 18 })}</button>`;
+  h.className = 'opts' + (single ? ' single' : '');
+  if (single) {
+    const label = v.right.label;
+    h.innerHTML = `<button class="opt next" data-hint="right"><div class="opt-h"><span>${esc(label)}</span>${icon('ArrowRight', { size: 16 })}</div></button>`;
+  } else {
+    h.innerHTML = `<button class="opt left" data-hint="left">${optPanel(v.left, 'left')}</button><button class="opt right" data-hint="right">${optPanel(v.right, 'right')}</button>`;
+  }
+  const t = $('#turn');
+  if (t) t.innerHTML = v.kind === 'card' && v.hours ? `${icon('Clock', { size: 11 })}ход: ${v.hours} ч` : '';
 }
 
 function setPreview(dx, width) {
@@ -512,23 +573,61 @@ function setPreview(dx, width) {
   if (!card) return;
   const single = v.kind !== 'card' && v.kind !== 'sortie_end';
   const showSide = single ? 'right' : side;
-  card.querySelector('.choice.left').style.opacity = showSide === 'left' ? o : 0;
-  card.querySelector('.choice.right').style.opacity = showSide === 'right' ? o : 0;
-  ['left', 'right'].forEach((sd) => { const od = card.querySelector(`.odds.${sd}`); od.classList.toggle('show', !!od.dataset.has && sd === showSide && o > 0.5); });
-  const pv = o > 0.35 ? v[showSide].preview : {};
+  card.querySelector('.flag.left').style.opacity = !single && showSide === 'left' ? o : 0;
+  card.querySelector('.flag.right').style.opacity = !single && showSide === 'right' ? o : 0;
+  const pv = o > 0.3 ? v[showSide].preview || {} : {};
+  const s = game.s;
   for (const k of STAT_KEYS) {
-    const dot = $(`[data-stat="${k}"] .stat-dot`);
+    const st = $(`[data-stat="${k}"]`);
+    const g = st.querySelector('.glyph');
+    const dl = st.querySelector('.stat-delta');
     const p = pv[k];
-    dot.className = 'stat-dot' + (p ? ' on' + (p.mag > 9 ? ' big' : '') + (p.dir === 1 ? ' pos' : p.dir === -1 ? ' neg' : p.dir === 2 ? ' mix' : '') : '');
+    if (!p) { g.classList.remove('proj-up', 'proj-down'); dl.innerHTML = ''; dl.classList.remove('on'); continue; }
+    const max = k === 'health' ? s.maxHealth : 100;
+    const cur = s.stats[k];
+    const worst = p.fail !== undefined ? Math.min(p.now, p.fail, p.ok) : p.now;
+    const best = p.ok !== undefined ? Math.max(p.now, p.ok, p.fail) : p.now;
+    const target = worst < 0 ? worst : best;
+    const proj = Math.max(0, Math.min(max, cur + target));
+    g.style.setProperty('--proj', Math.max(0.02, proj / max));
+    g.classList.toggle('proj-up', target > 0);
+    g.classList.toggle('proj-down', target < 0);
+    const fmt = (d) => `<b class="${d > 0 ? 'pos' : d < 0 ? 'neg' : ''}">${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d)}</b>`;
+    dl.innerHTML = p.ok !== undefined && p.ok !== p.fail ? `${fmt(p.ok)}<i>/</i>${fmt(p.fail)}` : fmt(p.now);
+    dl.classList.add('on');
   }
-  $$('.cbtn').forEach((hn) => hn.classList.toggle('active', o > 0.35 && (single || hn.dataset.hint === side)));
+  $$('.opt').forEach((hn) => {
+    const act = o > 0.3 && (single || hn.dataset.hint === side);
+    hn.classList.toggle('active', act);
+    hn.classList.toggle('dim', o > 0.3 && !act);
+  });
 }
 
 function clearPreview() {
-  $$('.stat-dot').forEach((d) => (d.className = 'stat-dot'));
-  $$('.card .choice').forEach((l) => (l.style.opacity = 0));
-  $$('.card .odds').forEach((l) => l.classList.remove('show'));
-  $$('.cbtn').forEach((h) => h.classList.remove('active'));
+  $$('.glyph').forEach((g) => g.classList.remove('proj-up', 'proj-down'));
+  $$('.stat-delta').forEach((d) => { d.classList.remove('on'); d.innerHTML = ''; });
+  $$('.card .flag').forEach((l) => (l.style.opacity = 0));
+  $$('.opt').forEach((h) => h.classList.remove('active', 'dim'));
+}
+
+// Подсказка жеста для новичков
+function maybeSwipeHint(v) {
+  const m = getMeta();
+  if (v.kind !== 'card' || (m.hints?.swipe || 0) >= 3) return;
+  setTimeout(() => {
+    const deck = $('#deck');
+    if (!deck || $('.swipe-hint', deck) || busy) return;
+    const h = document.createElement('div');
+    h.className = 'swipe-hint';
+    h.innerHTML = `<div class="hand">${icon('Hand', { size: 30, stroke: 1.6 })}</div><span>тяните карту влево или вправо</span>`;
+    deck.appendChild(h);
+    const kill = () => h.remove();
+    deck.addEventListener('pointerdown', kill, { once: true });
+    setTimeout(kill, 5200);
+  }, 1300);
+  m.hints = m.hints || {};
+  m.hints.swipe = (m.hints.swipe || 0) + 1;
+  saveMeta();
 }
 
 function attachSwipe(el) {

@@ -295,6 +295,49 @@ function glowDisc(x, y, r, color, op = 1) {
   return `<defs><radialGradient id="${id}"><stop offset="0" stop-color="${color}" stop-opacity="${0.9 * op}"/><stop offset="0.25" stop-color="${color}" stop-opacity="${0.4 * op}"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient></defs>${C(x, y, r, `url(#${id})`)}`;
 }
 
+// ---------- предметы ----------
+function props(r, p) {
+  let g = '';
+  const k = r.int(0, 2);
+  const used = new Set();
+  for (let i = 0; i < k; i++) {
+    const t = r.pick(['drum', 'tyre', 'sign', 'cone', 'barrier']);
+    if (used.has(t)) continue;
+    used.add(t);
+    const side = r() < 0.5 ? r.range(8, 60) : r.range(240, 292);
+    const y = GY + r.range(8, 22);
+    if (t === 'drum') g += R(side - 9, y - 26, 18, 26, p.ink, 'rx="2"') + L([[side - 9, y - 18], [side + 9, y - 18]], p.mid, 1.2) + L([[side - 9, y - 8], [side + 9, y - 8]], p.mid, 1.2) + (r() < 0.4 ? R(side + 6, y - 6, 18, 26, p.ink, `rx="2" transform="rotate(80 ${n(side + 6)} ${n(y - 6)})"`) : '');
+    if (t === 'tyre') g += E(side, y - 7, 12, 7, 'none', `stroke="${p.ink}" stroke-width="5"`);
+    if (t === 'sign') g += L([[side, y], [side + 3, y - 46]], p.ink, 2.5) + `<g transform="rotate(${n(r.range(-14, 14))} ${n(side + 3)} ${n(y - 46)})">${poly([[side + 3, y - 62], [side + 17, y - 46], [side + 3, y - 30], [side - 11, y - 46]], p.ink)}${poly([[side + 3, y - 56], [side + 11, y - 46], [side + 3, y - 36], [side - 5, y - 46]], p.glow, 'opacity="0.35"')}</g>`;
+    if (t === 'cone') g += poly([[side - 7, y], [side, y - 20], [side + 7, y]], p.ink) + L([[side - 4, y - 8], [side + 4, y - 8]], p.glow, 2, 'opacity="0.5"');
+    if (t === 'barrier') g += R(side - 20, y - 14, 40, 6, p.ink) + L([[side - 16, y - 8], [side - 18, y]], p.ink, 2.5) + L([[side + 16, y - 8], [side + 18, y]], p.ink, 2.5) + L([[side - 12, y - 14], [side - 6, y - 8]], p.glow, 2, 'opacity="0.45"') + L([[side + 2, y - 14], [side + 8, y - 8]], p.glow, 2, 'opacity="0.45"');
+  }
+  return g;
+}
+
+function weatherLayer(r, weather, night, p, id) {
+  let g = '';
+  if (night) {
+    g += R(0, 0, W, H, '#0a0c22', 'opacity="0.38" style="mix-blend-mode:multiply"');
+    for (let i = 0; i < 30; i++) g += C(r.range(0, W), r.range(0, GY * 0.6), r.range(0.3, 0.9), '#fff', `opacity="${n(r.range(0.3, 0.9))}"`);
+  }
+  if (weather === 'rain' || weather === 'storm') {
+    g += R(0, 0, W, H, '#1a2430', 'opacity="0.25"');
+    let d = '';
+    for (let i = 0; i < 90; i++) { const x = r.range(-20, W), y = r.range(-10, H), l = r.range(8, 18); d += `M${n(x)} ${n(y)}l${n(-l * 0.25)} ${n(l)}`; }
+    g += `<path d="${d}" stroke="#c9d6e0" stroke-width="0.8" opacity="0.45" stroke-linecap="round"/>`;
+    for (let i = 0; i < 6; i++) g += E(r.range(20, 280), r.range(GY + 10, H - 6), r.range(10, 24), 1.5, '#c9d6e0', 'opacity="0.25"');
+  }
+  if (weather === 'storm') g += L([[r.range(200, 270), 0], [r.range(200, 240), 60], [r.range(220, 250), 64], [r.range(190, 230), 130]], '#fff', 1.6, 'opacity="0.7"');
+  if (weather === 'snow') {
+    for (let i = 0; i < 70; i++) g += C(r.range(0, W), r.range(0, H), r.range(0.6, 2.2), '#fff', `opacity="${n(r.range(0.4, 0.95))}"`);
+    g += R(0, GY - 4, W, 10, '#e8eef2', 'opacity="0.35"');
+  }
+  if (weather === 'fog') g += `<defs><linearGradient id="${id}fg" x1="0" y1="0" x2="0" y2="1"><stop offset="0.2" stop-color="#cfd2cf" stop-opacity="0"/><stop offset="0.75" stop-color="#cfd2cf" stop-opacity="0.55"/><stop offset="1" stop-color="#cfd2cf" stop-opacity="0.2"/></linearGradient></defs>${R(0, 0, W, H, `url(#${id}fg)`)}`;
+  if (weather === 'ash') for (let i = 0; i < 40; i++) g += R(r.range(0, W), r.range(0, H), r.range(1, 2.4), r.range(0.8, 1.6), '#b9a999', `opacity="${n(r.range(0.25, 0.7))}" transform="rotate(${r.int(0, 90)} 150 140)"`);
+  return g;
+}
+
 // ---------- сюжеты ----------
 const SUBJECTS = {
   stranger: (r, p) => figure(150 + r.range(-20, 20), GY + 2, 1.15, p.ink, { coat: r() < 0.6, hood: r() < 0.4, pack: r() < 0.4, flip: r() < 0.5 }),
@@ -504,7 +547,7 @@ function backdrop(scene, r, p) {
 }
 
 /**
- * @param {{id:string, icon?:string, deck?:string, tone?:string, subject?:string, scene?:string}} o
+ * @param {{id:string, icon?:string, deck?:string, tone?:string, subject?:string, scene?:string, weather?:string, night?:boolean}} o
  */
 export function art(o) {
   const r = rng(hash(o.id || 'x'));
@@ -522,12 +565,15 @@ export function art(o) {
   s += R(0, GY - 40, W, 60, `url(#${id}f)`);
   if (scene !== 'tunnel') s += P(ridge(r, GY, 6, 18), p.ink);
   s += `<g class="subject">${subject(r, p)}</g>`;
-  // мусор и обломки на переднем плане
+  // предметы переднего плана
+  if (scene !== 'tunnel') s += props(r, p);
+  // мусор и обломки
   if (scene !== 'tunnel') for (let i = 0; i < 7; i++) { const x = r.range(0, W); s += poly([[x, H], [x + r.range(2, 10), H - r.range(6, 20)], [x + r.range(12, 30), H]], p.ink); }
-  // пепел
-  for (let i = 0; i < 26; i++) s += C(r.range(0, W), r.range(0, GY), r.range(0.4, 1.4), p.glow, `opacity="${n(r.range(0.15, 0.6))}"`);
+  // погода и время суток
+  s += weatherLayer(r, o.weather, o.night, p, id);
+  if (!o.weather || o.weather === 'ash' || o.weather === 'clear') for (let i = 0; i < 26; i++) s += C(r.range(0, W), r.range(0, GY), r.range(0.4, 1.4), p.glow, `opacity="${n(r.range(0.15, 0.6))}"`);
   s += R(0, 0, W, H, `url(#${id}v)`);
-  s += `<rect width="${W}" height="${H}" fill="url(#halftone)" opacity="0.22"/>`;
+  s += `<rect width="${W}" height="${H}" fill="url(#halftone)" opacity="0.2"/>`;
   return s + '</svg>';
 }
 

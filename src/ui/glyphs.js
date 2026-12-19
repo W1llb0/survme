@@ -17,6 +17,7 @@ const DETAIL = {
 export function glyph(kind, size = 34) {
   const d = SHAPES[kind];
   return `<svg class="g-empty" viewBox="0 0 32 32" width="${size}" height="${size}"><path d="${d}" fill="currentColor"/></svg>
+    <svg class="g-ghost" viewBox="0 0 32 32" width="${size}" height="${size}"><path d="${d}" fill="currentColor"/></svg>
     <svg class="g-fill" viewBox="0 0 32 32" width="${size}" height="${size}"><path d="${d}" fill="currentColor"/></svg>
     <svg class="g-det" viewBox="0 0 32 32" width="${size}" height="${size}" fill="none" stroke="rgba(14,12,10,.55)" stroke-width="1.3" stroke-linecap="round">${DETAIL[kind]}<path d="${d}" stroke="rgba(232,220,194,.16)" stroke-width="1"/></svg>`;
 }

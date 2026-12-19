@@ -224,6 +224,7 @@ export class Game extends Emitter {
     p += ch.bonus?.all || 0;
     if (ch.bonus?.[kind]) p += ch.bonus[kind];
     if (!s.noPerks) p += perkLevel('luck') * 0.03;
+    if (!s.noPerks && perkLevel('instinct') && (kind === 'stealth' || kind === 'survival')) p += 0.06;
     let weapon = null;
     if (kind === 'fight') {
       weapon = this.bestWeapon();
@@ -255,6 +256,37 @@ export class Game extends Emitter {
 
   // ---------- Эффекты ----------
   addLog(e) { this.log.push(e); }
+
+  // Что изменит эффект — для подсказок в интерфейсе (без бросков ГСЧ)
+  summarizeFx(fx) {
+    const out = [];
+    if (!fx) return out;
+    const s = this.s;
+    for (const k of STAT_KEYS) if (fx[k]) {
+      let d = fx[k];
+      const max = k === 'health' ? s.maxHealth : 100;
+      d = Math.max(-s.stats[k], Math.min(max - s.stats[k], d));
+      out.push({ k: 'stat', s: k, d: Math.round(d), raw: fx[k] });
+    }
+    if (fx.give) for (const [id, n] of Object.entries(fx.give)) out.push({ k: 'item', id, n });
+    if (fx.take) for (const [id, n] of Object.entries(fx.take)) out.push({ k: 'item', id, n: -n });
+    if (fx.loot) out.push({ k: 'loot', table: typeof fx.loot === 'string' ? fx.loot : fx.loot.table, n: typeof fx.loot === 'string' ? 1 : fx.loot.n || 1 });
+    (fx.status || []).forEach((id) => out.push({ k: 'status', id }));
+    (fx.cure || []).forEach((id) => out.push({ k: 'cure', id, active: id in s.statuses }));
+    if (fx.companion && !s.companions.includes(fx.companion)) out.push({ k: 'comp', id: fx.companion });
+    if (fx.loseCompanion && s.companions.length) out.push({ k: 'lose', id: fx.loseCompanion });
+    if (fx.damageBuilding && Object.values(s.buildings).some((l) => l > 0)) out.push({ k: 'build' });
+    if (fx.raid) out.push({ k: 'raid', n: fx.raid });
+    if (fx.threat && s.sortie) out.push({ k: 'threat', d: fx.threat });
+    if (fx.extend && s.sortie) out.push({ k: 'extend', n: fx.extend });
+    if ((fx.flag || []).some((f) => f.startsWith('bp_') && !s.flags[f])) out.push({ k: 'bp' });
+    if (fx.endSortie && s.mode === 'sortie') out.push({ k: 'home' });
+    if (fx.hours) out.push({ k: 'hours', h: fx.hours });
+    if (fx.next) out.push({ k: 'story' });
+    if (fx.ending) out.push({ k: 'ending', id: fx.ending });
+    if (fx.death) out.push({ k: 'death' });
+    return out;
+  }
 
   changeStat(k, d, cause) {
     const s = this.s;
@@ -550,35 +582,32 @@ export class Game extends Emitter {
     const s = this.s;
     const cur = s.current;
     if (!cur) return null;
-    const instinct = !s.noPerks && perkLevel('instinct') > 0;
     if (cur.t === 'card') {
       const c = CARDS[cur.id];
+      const isStory = c.deck === 'story' || c.id.startsWith('tut_') || c.id.startsWith('intro_');
       const mk = (side) => {
         const v = this.variant(c[side]);
-        const out = { label: v.label, preview: {}, gated: !!v.req };
-        const add = (fx, w = 1) => {
-          if (!fx) return;
-          for (const k of STAT_KEYS) if (fx[k]) {
-            const cur = out.preview[k] || { mag: 0, dir: 0 };
-            cur.mag = Math.max(cur.mag, Math.abs(fx[k]) * w);
-            cur.dir = cur.dir === 0 ? Math.sign(fx[k]) : cur.dir === Math.sign(fx[k]) ? cur.dir : 2;
-            out.preview[k] = cur;
-          }
-        };
-        add(v.fx);
+        const out = { label: v.label, gated: !!v.req, now: this.summarizeFx(v.fx), preview: {} };
         if (v.roll) {
-          add(v.roll.ok?.fx);
-          add(v.roll.fail?.fx);
           const r = this.rollChance(v.roll);
           out.chance = r.p;
           out.kind = v.roll.kind || 'luck';
           out.helpers = r.parts;
+          out.ok = this.summarizeFx(v.roll.ok?.fx);
+          out.fail = this.summarizeFx(v.roll.fail?.fx);
+          if (r.weapon && ITEMS[r.weapon].ammo) out.now.push({ k: 'item', id: ITEMS[r.weapon].ammo, n: -1 });
         }
         if (v.fx?.take) out.cost = v.fx.take;
-        if (!instinct) for (const k in out.preview) out.preview[k].dir = null;
+        const sum = (list) => Object.fromEntries(STAT_KEYS.map((k) => [k, (list || []).filter((e) => e.k === 'stat' && e.s === k).reduce((a, e) => a + e.d, 0)]));
+        const n0 = sum(out.now), ok = sum(out.ok), fl = sum(out.fail);
+        for (const k of STAT_KEYS) {
+          if (!n0[k] && !ok[k] && !fl[k]) continue;
+          out.preview[k] = v.roll ? { now: n0[k], ok: n0[k] + ok[k], fail: n0[k] + fl[k] } : { now: n0[k] };
+        }
         return out;
       };
-      return { kind: 'card', id: c.id, title: c.title, text: c.text, icon: c.icon, tone: c.tone || 'neutral', deck: c.deck, left: mk('left'), right: mk('right') };
+      const hours = isStory ? 0 : s.mode === 'camp' ? 6 : 2;
+      return { kind: 'card', id: c.id, title: c.title, text: c.text, icon: c.icon, tone: c.tone || 'neutral', deck: c.deck, hours, left: mk('left'), right: mk('right') };
     }
     if (cur.t === 'result') return { kind: 'result', ...cur, left: { label: 'Далее', preview: {} }, right: { label: 'Далее', preview: {} } };
     if (cur.t === 'report') {
@@ -592,7 +621,7 @@ export class Game extends Emitter {
       return {
         kind: 'sortie_end', title: 'Пора назад', icon: 'Route', tone: 'neutral',
         text: full ? 'Рюкзак полон. Дальше — только жадность.' : `${loc.name} ещё хранит добычу, но угроза растёт. Рюкзак: ${w}/${s.capacity}.`,
-        left: { label: 'Ещё немного', preview: {}, risk: true }, right: { label: 'Домой', preview: {} },
+        left: { label: 'Ещё немного', preview: {}, risk: true, now: [{ k: 'extend', n: 1 }, { k: 'threat', d: 12 }, { k: 'hours', h: 2 }] }, right: { label: 'Домой', preview: {}, now: [{ k: 'home' }, { k: 'loot', table: loc.loot, n: 1 + Math.floor(s.sortie.cards / 2) }, { k: 'hours', h: s.sortie.travel }] },
       };
     }
     return null;
