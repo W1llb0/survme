@@ -6,9 +6,11 @@ import { ALL_CARDS } from '../data/cards/index.js';
 import { getMeta, saveMeta, buyPerk, unlockChar, finishRun, ACHIEVEMENTS, todayKey } from '../core/meta.js';
 import { icon } from './icons.js';
 import { itemArt } from './items-art.js';
+const sico = (id, size = 18) => itemArt('st_' + id, size) || icon(STATUSES[id].icon, { size: Math.round(size * 0.7) });
+const CAT_ART = { food: 'canned', water: 'water', med: 'medkit', mind: 'cigarettes', gear: 'knife', res: 'scrap', valuable: 'jewelry' };
 const iico = (id, size = 24) => itemArt(id, size) || icon(ITEMS[id]?.icon || 'Package', { size: Math.round(size * 0.6) });
 import { art, installArtDefs } from './art.js';
-import { glyph, dial, tally, installNoise } from './glyphs.js';
+import { glyph, dial, tally, installNoise, statIcon } from './glyphs.js';
 import { audio, haptic } from './audio.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -312,7 +314,7 @@ function onGameClick(e) {
   if (b.dataset.hint) { commit(b.dataset.hint); return; }
   audio.play('tap');
   if (b.dataset.stat) return openQuickUse(b.dataset.stat, b);
-  if (b.dataset.status) { const st = STATUSES[b.dataset.status]; return toast(`${st.name}: ${st.cure}`, st.icon, 'bad'); }
+  if (b.dataset.status) { const st = STATUSES[b.dataset.status]; return toast(`${st.name}: ${st.cure}`, sico(b.dataset.status, 24), 'bad'); }
   const a = b.dataset.a;
   if (a === 'menu') openGameMenu();
   if (a === 'bag') openInventory('bag');
@@ -328,7 +330,7 @@ function updateHud() {
   const season = SEASONS[s.season];
   const dayInSeason = ((s.day - 1) % 10) + 1;
   $('#day').textContent = s.day;
-  $('#clock').innerHTML = `${dial(s.hour)}<div class="clock-text"><span class="t">${pad(s.hour)}:00 · ${timeName(s.hour)}</span><span class="w">${icon(w.icon, { size: 11 })}${w.name} · ${season.name} ${dayInSeason}/10${s.daily ? ' · забег дня' : ''}</span></div>`;
+  $('#clock').innerHTML = `${dial(s.hour)}<div class="clock-text"><span class="t">${pad(s.hour)}:00 · ${timeName(s.hour)}</span><span class="w">${itemArt('w_' + s.weather, 15) || icon(w.icon, { size: 11 })}${w.name} · ${season.name} ${dayInSeason}/10${s.daily ? ' · забег дня' : ''}</span></div>`;
   for (const k of STAT_KEYS) {
     const el = $(`[data-stat="${k}"]`);
     const v = s.stats[k];
@@ -340,7 +342,7 @@ function updateHud() {
   }
   $('#statuses').innerHTML = Object.keys(s.statuses).map((id) => {
     const st = STATUSES[id];
-    return `<button class="status" data-status="${id}" style="--c:${st.color}">${icon(st.icon, { size: 12 })}${st.name}</button>`;
+    return `<button class="status" data-status="${id}" style="--c:${st.color}">${sico(id, 18)}${st.name}</button>`;
   }).join('');
   const sb = $('#sortiebar');
   if (s.mode === 'sortie' && s.sortie) {
@@ -437,11 +439,11 @@ function fxChip(e, { big = false } = {}) {
   const chip = (cls, ic, val, name = '', color = '') => `<span class="ef ${cls}"${color ? ` style="--fc:${color}"` : ''}>${ic}${val !== '' ? `<b>${val}</b>` : ''}${name ? `<em>${esc(name)}</em>` : ''}</span>`;
   const sign = (d) => (d > 0 ? '+' : '−') + Math.abs(d);
   switch (e.k) {
-    case 'stat': if (!e.d) return ''; return chip(e.d > 0 ? 'up' : 'down', icon(STAT_INFO[e.s].icon, { size: sz, stroke: 2.4 }), sign(e.d), '', STAT_C[e.s]);
+    case 'stat': if (!e.d) return ''; return chip(e.d > 0 ? 'up' : 'down', statIcon(e.s, sz + 7), sign(e.d), '', STAT_C[e.s]);
     case 'item': return chip(`${e.n > 0 ? 'up' : 'down'} it`, iico(e.id, big ? 32 : 28), sign(e.n), ITEMS[e.id].name);
-    case 'loot': return chip('up', icon('PackageOpen', { size: sz }), e.n > 1 ? `×${e.n}` : '', `добыча: ${LOOT_NAME[e.table] || e.table}`);
-    case 'status': return chip('down', icon(STATUSES[e.id].icon, { size: sz }), '', STATUSES[e.id].name);
-    case 'cure': return chip(e.active ? 'up' : 'flat', icon(STATUSES[e.id].icon, { size: sz }), '', `лечит: ${STATUSES[e.id].name.toLowerCase()}`);
+    case 'loot': return chip('up', itemArt('ui_crate', sz + 9), e.n > 1 ? `×${e.n}` : '', `добыча: ${LOOT_NAME[e.table] || e.table}`);
+    case 'status': return chip('down', sico(e.id, sz + 8), '', STATUSES[e.id].name);
+    case 'cure': return chip(e.active ? 'up' : 'flat', sico(e.id, sz + 8), '', `лечит: ${STATUSES[e.id].name.toLowerCase()}`);
     case 'comp': return chip('gold', icon(COMPANIONS[e.id].icon, { size: sz }), '', COMPANIONS[e.id].name);
     case 'lose': return chip('down', icon('UserMinus', { size: sz }), '', e.id === 'random' ? 'потеря спутника' : COMPANIONS[e.id]?.name || 'спутник');
     case 'build': return chip('down', icon('Hammer', { size: sz }), '', 'урон лагерю');
@@ -745,7 +747,7 @@ function processLog(log, { skipItems = false, used } = {}) {
   for (const e of log) {
     if (e.t === 'item' && !e.quiet && !skipItems) { toast(`${e.n > 0 ? '+' : '−'}${Math.abs(e.n)} ${ITEMS[e.id].name}${e.raid ? ' · украдено' : ''}`, iico(e.id, 26), e.n > 0 ? 'good' : 'bad'); if (e.n > 0) itemSound = true; }
     if (e.t === 'drop') toast(`Рюкзак полон: ${ITEMS[e.id].name} ×${e.n} брошено`, 'Backpack', 'bad');
-    if (e.t === 'status' && !e.quiet) toast(e.add ? `${STATUSES[e.id].name}!` : `Прошло: ${STATUSES[e.id].name.toLowerCase()}`, STATUSES[e.id].icon, e.add ? 'bad' : 'good');
+    if (e.t === 'status' && !e.quiet) toast(e.add ? `${STATUSES[e.id].name}!` : `Прошло: ${STATUSES[e.id].name.toLowerCase()}`, sico(e.id, 24), e.add ? 'bad' : 'good');
     if (e.t === 'comp') toast(e.add ? `${COMPANIONS[e.id].name} теперь с вами` : `${COMPANIONS[e.id].name} больше не с вами`, COMPANIONS[e.id].icon, e.add ? 'gold' : 'bad');
     if (e.t === 'build') toast(e.d > 0 ? `Построено: ${BUILDINGS[e.id].name} · ур. ${game.s.buildings[e.id]}` : `Разрушено: ${BUILDINGS[e.id].name}`, BUILDINGS[e.id].icon, e.d > 0 ? 'gold' : 'bad');
     if (e.t === 'bp') toast(`Чертёж: ${BLUEPRINTS[e.id]}`, 'ScrollText', 'gold');
@@ -760,7 +762,7 @@ function logChips(log) {
   const out = [];
   for (const e of log) {
     if (e.t === 'item' && !e.quiet) items[e.id] = (items[e.id] || 0) + e.n;
-    if (e.t === 'status' && !e.quiet) out.push(`<span class="tag ${e.add ? 'neg' : 'pos'}">${icon(STATUSES[e.id].icon, { size: 12 })}<b>${STATUSES[e.id].name}</b></span>`);
+    if (e.t === 'status' && !e.quiet) out.push(`<span class="tag ${e.add ? 'neg' : 'pos'}">${sico(e.id, 18)}<b>${STATUSES[e.id].name}</b></span>`);
     if (e.t === 'comp') out.push(`<span class="tag ${e.add ? 'pos' : 'neg'}">${icon(COMPANIONS[e.id].icon, { size: 12 })}<b>${COMPANIONS[e.id].name}</b></span>`);
     if (e.t === 'bp') out.push(`<span class="tag pos">${icon('ScrollText', { size: 12 })}<b>Чертёж</b></span>`);
     if (e.t === 'drop') out.push(`<span class="tag neg">${icon('Backpack', { size: 12 })}<b>не влезло</b></span>`);
@@ -853,8 +855,8 @@ function closeSheet(instant = false) {
 function useTags(it, compact = false) {
   const out = [];
   const u = it.use || {};
-  for (const k of STAT_KEYS) if (u[k]) out.push(`<span class="tag ${u[k] > 0 ? '' : 'no'}" style="${u[k] > 0 ? `color:${CAT_COLOR[{ health: 'med', food: 'food', water: 'water', sanity: 'mind' }[k]]}` : ''}">${icon(STAT_INFO[k].icon, { size: 11 })}${u[k] > 0 ? '+' : ''}${u[k]}</span>`);
-  (u.cure || []).forEach((c) => out.push(`<span class="tag ok">${icon(STATUSES[c].icon, { size: 11 })}${STATUSES[c].name.toLowerCase()}</span>`));
+  for (const k of STAT_KEYS) if (u[k]) out.push(`<span class="tag ${u[k] > 0 ? '' : 'no'}" style="${u[k] > 0 ? `color:${CAT_COLOR[{ health: 'med', food: 'food', water: 'water', sanity: 'mind' }[k]]}` : ''}">${statIcon(k, 17)}${u[k] > 0 ? '+' : ''}${u[k]}</span>`);
+  (u.cure || []).forEach((c) => out.push(`<span class="tag ok">${sico(c, 17)}${STATUSES[c].name.toLowerCase()}</span>`));
   if (u.capacity) out.push(`<span class="tag ok">${icon('Backpack', { size: 11 })}+${u.capacity} места</span>`);
   if (compact) return out.join('');
   if (it.weapon) out.push(`<span class="tag">${icon('Swords', { size: 11 })}бой +${Math.round(it.weapon * 100)}%${it.ammo ? ' · патроны' : ''}</span>`);
@@ -894,7 +896,7 @@ function openInventory(start = 'bag') {
         const cap = s.capacity;
         html += `<div class="capbar ${w >= cap ? 'full' : ''}"><span class="label">Вес</span><div class="cells" style="grid-template-columns:repeat(${cap},1fr)">${Array.from({ length: cap }, (_, i) => `<i class="${i < w ? 'on' : ''}"></i>`).join('')}</div><span class="v">${w}/${cap}</span></div>`;
       }
-      if (cats.length > 1) html += `<div class="filters"><button data-f="all" class="${filter === 'all' ? 'on' : ''}">Всё <span>${ids.length}</span></button>${cats.map((c) => `<button data-f="${c}" class="${filter === c ? 'on' : ''}">${icon(CATEGORIES[c].icon, { size: 12 })}${CATEGORIES[c].name}</button>`).join('')}</div>`;
+      if (cats.length > 1) html += `<div class="filters"><button data-f="all" class="${filter === 'all' ? 'on' : ''}">Всё <span>${ids.length}</span></button>${cats.map((c) => `<button data-f="${c}" class="${filter === c ? 'on' : ''}">${itemArt(CAT_ART[c], 20)}${CATEGORIES[c].name}</button>`).join('')}</div>`;
       const list = ids.filter((id) => filter === 'all' || ITEMS[id].cat === filter).sort((a, c) => CAT_ORDER.indexOf(ITEMS[a].cat) - CAT_ORDER.indexOf(ITEMS[c].cat));
       if (!ids.length) html += `<div class="empty">${icon(tab === 'bag' ? 'Backpack' : 'Archive', { size: 30, stroke: 1.4 })}<span class="hand">${tab === 'bag' ? 'Пусто, только крошки.' : 'Полки голые.'}</span>${tab === 'bag' ? 'Возьмите еду, воду и оружие перед вылазкой.' : 'Пора на вылазку.'}</div>`;
       else html += `<div class="grid">${list.map((id, i) => slotHtml(id, b[id], sel === id, i)).join('')}${Array.from({ length: (4 - (list.length % 4)) % 4 }, () => '<div class="slot ghost"></div>').join('')}</div>`;
@@ -961,7 +963,7 @@ function openQuickUse(stat, anchor) {
     const ids = foodItems(stat);
     const s = game.s;
     const max = stat === 'health' ? s.maxHealth : 100;
-    pop.innerHTML = `<div class="pop-head" style="color:${STAT_C[stat]}">${icon(info.icon, { size: 15 })}${info.name}<span class="v">${Math.round(s.stats[stat])} / ${max}</span></div>` + (ids.length ? ids.slice(0, 5).map((id) => {
+    pop.innerHTML = `<div class="pop-head" style="color:${STAT_C[stat]}">${statIcon(stat, 24)}${info.name}<span class="v">${Math.round(s.stats[stat])} / ${max}</span></div>` + (ids.length ? ids.slice(0, 5).map((id) => {
       const it = ITEMS[id];
       return `<div class="qrow"><div class="slot" style="--c:${CAT_COLOR[it.cat]}">${iico(id, 34)}<span class="q">${game.count(id)}</span></div><div class="nm">${it.name}<div class="efx">${useTags(it, true)}</div></div><button class="btn sm good" data-q="${id}">Исп.</button></div>`;
     }).join('') : `<div class="empty" style="padding:14px 6px">${icon('PackageOpen', { size: 22, stroke: 1.5 })}${s.mode === 'sortie' ? 'В рюкзаке нечего использовать.' : 'Нечего использовать. Нужна вылазка.'}</div>`);

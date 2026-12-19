@@ -123,10 +123,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); padding: 12px 4px 10px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: linear-gradient(to bottom, rgba(22, 19, 16, 0.72), rgba(22, 19, 16, 0.35)); }
 .stat { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; }
 .stat + .stat::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 1px; background: var(--line); }
-.glyph { --lvl: 1; --c: #fff; position: relative; width: 34px; height: 34px; transition: transform 0.3s var(--spring); }
+.glyph { --lvl: 1; --c: #fff; position: relative; width: 40px; height: 40px; transition: transform 0.3s var(--spring); }
 .glyph svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.glyph .g-empty { color: #2d261f; filter: drop-shadow(0 0 0.5px rgba(232, 220, 194, 0.35)); }
-.glyph .g-fill { color: var(--c); clip-path: inset(calc((1 - var(--lvl)) * 100%) 0 0 0); transition: clip-path 0.8s var(--ease); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--c) 45%, transparent)); }
+.glyph .g-empty { filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6)); }
+.glyph .g-fill { color: var(--c); clip-path: inset(calc(var(--t) + (1 - var(--lvl)) * var(--h)) 0 0 0); transition: clip-path 0.8s var(--ease); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--c) 40%, transparent)); }
 .glyph.low { animation: lowShake 1.6s ease-in-out infinite; }
 .glyph.low .g-fill { color: var(--blood); }
 @keyframes lowShake { 0%, 70%, 100% { transform: none; } 75% { transform: translateX(-1.5px) rotate(-4deg); } 85% { transform: translateX(1.5px) rotate(4deg); } }
@@ -134,11 +134,11 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .glyph.down { animation: gDown 0.6s var(--ease); }
 @keyframes gUp { 35% { transform: scale(1.22); } }
 @keyframes gDown { 25% { transform: scale(0.82) translateY(2px); filter: brightness(2) saturate(0.5); } }
-.glyph .g-ghost { color: var(--c); opacity: 0; clip-path: inset(calc((1 - var(--proj, 0)) * 100%) 0 0 0); transition: opacity 0.2s, clip-path 0.25s var(--ease); }
+.glyph .g-ghost { color: var(--c); opacity: 0; clip-path: inset(calc(var(--t) + (1 - var(--proj, 0)) * var(--h)) 0 0 0); transition: opacity 0.2s, clip-path 0.25s var(--ease); }
 .glyph.proj-up .g-ghost { opacity: 0.5; animation: ghost 0.9s ease-in-out infinite alternate; }
 .glyph.proj-up { transform: scale(1.08); }
-.glyph.proj-down .g-ghost { opacity: 0.95; color: var(--blood); clip-path: inset(calc((1 - var(--lvl)) * 100%) 0 0 0); animation: ghost 0.6s ease-in-out infinite alternate; }
-.glyph.proj-down .g-fill { clip-path: inset(calc((1 - var(--proj)) * 100%) 0 0 0); transition: clip-path 0.25s var(--ease); }
+.glyph.proj-down .g-ghost { opacity: 0.95; color: var(--blood); clip-path: inset(calc(var(--t) + (1 - var(--lvl)) * var(--h)) 0 0 0); animation: ghost 0.6s ease-in-out infinite alternate; }
+.glyph.proj-down .g-fill { clip-path: inset(calc(var(--t) + (1 - var(--proj)) * var(--h)) 0 0 0); transition: clip-path 0.25s var(--ease); }
 .glyph.proj-down { transform: scale(0.94); }
 @keyframes ghost { from { opacity: 0.35; } to { opacity: 0.95; } }
 .stat-delta { position: absolute; top: -2px; left: calc(50% + 15px); display: flex; gap: 1px; align-items: baseline; font-family: var(--mono); font-size: 11px; font-weight: 700; opacity: 0; transform: translateY(4px) scale(0.8); transition: opacity 0.15s, transform 0.25s var(--spring); pointer-events: none; text-shadow: 0 1px 4px #000; white-space: nowrap; }
@@ -625,7 +625,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   .prompt { min-height: 80px; margin-bottom: 10px; }
   .prompt-text { font-size: 15px; }
   .stats { padding: 10px 4px 8px; }
-  .glyph { width: 30px; height: 30px; }
+  .glyph { width: 36px; height: 36px; }
   .choices { margin-top: 10px; }
   .plate { height: 50px; }
 }
@@ -633,7 +633,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 .glyph .g-det { pointer-events: none; }
-.glyph.low .g-det { opacity: 0.7; }
+
 .loot .tag.pos { box-shadow: inset 0 0 0 1px rgba(163, 171, 108, 0.5); }
 .loot .tag.neg { box-shadow: inset 0 0 0 1px rgba(201, 64, 47, 0.5); }
 .tabs-wrap:empty { display: none; }
@@ -665,3 +665,13 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .card .ef.it { height: 30px; }
 .opt-fx, .opt-br { row-gap: 4px; }
 .opt .ef { height: 28px; } .opt .ef:not(.it) { padding-left: 7px; }
+
+/* лампа рассудка: пламя слабеет вместе с показателем */
+.glyph .flame { transform-box: fill-box; transform-origin: 50% 100%; transform: scale(calc(0.35 + var(--lvl) * 0.75)); opacity: calc(0.35 + var(--lvl)); animation: flick 1.4s ease-in-out infinite alternate; transition: transform 0.8s var(--ease); }
+@keyframes flick { 50% { filter: brightness(1.25); } 100% { filter: brightness(0.9); } }
+.glyph .g-det { filter: drop-shadow(0 0 0.6px rgba(255, 240, 220, 0.25)); }
+.sicon { flex: none; }
+.filters button .iart { margin: -4px 0 -4px -3px; }
+.status .iart { margin: -3px 0 -3px -3px; }
+.clock-text .w .iart { margin: -2px 1px -2px 0; }
+.pop-head .iart { margin: -4px 0; }
