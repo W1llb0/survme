@@ -11,8 +11,10 @@
     "icons": "node scripts/icons.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/manrope": "^5.3.2",
-    "@fontsource-variable/unbounded": "^5.3.1",
+    "@fontsource-variable/caveat": "^5.3.1",
+    "@fontsource-variable/oswald": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/pt-serif": "^5.3.1",
     "lucide": "^1.94.0",
     "three": "^0.187.0"
   },

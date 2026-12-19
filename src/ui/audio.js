@@ -256,5 +256,6 @@ class Audio {
 export const audio = new Audio();
 
 export function haptic(pattern = 10) {
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
   try { if (navigator.vibrate) navigator.vibrate(pattern); } catch { /* noop */ }
 }

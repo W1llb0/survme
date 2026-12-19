@@ -225,6 +225,7 @@ export class World {
     const count = this.lowEnd ? 90 : 150;
     const mesh = new THREE.InstancedMesh(geo, this.makeBuildingMaterial('#262a31', 0.982), count);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    const tops = [];
     for (let i = 0; i < count; i++) {
       const a = (rnd() * 1.1 - 0.55) * Math.PI - Math.PI / 2 + (rnd() - 0.5) * 0.4;
       const r = 32 + rnd() * 60;
@@ -236,9 +237,72 @@ export class World {
       q.setFromEuler(e);
       m.compose(new THREE.Vector3(x, -0.5, z), q, new THREE.Vector3(w, h, d));
       mesh.setMatrixAt(i, m);
+      tops.push({ x, z, h, w, d, ry: e.y, broken });
     }
     this.skyline = mesh;
     this.scene.add(mesh);
+
+    // обломанные верхушки, перекрытия, арматура
+    const chunkMat = new THREE.MeshLambertMaterial({ color: '#23262b' });
+    const chunks = new THREE.InstancedMesh(geo, chunkMat, count * 2);
+    let ci = 0;
+    const lights = [];
+    const mastGeo = new THREE.BoxGeometry(1, 1, 1); mastGeo.translate(0, 0.5, 0);
+    const masts = new THREE.InstancedMesh(mastGeo, chunkMat, 40);
+    let mi = 0;
+    for (const b of tops) {
+      if (b.broken || rnd() < 0.35) {
+        for (let k = 0; k < 2 && ci < count * 2; k++) {
+          const cw = b.w * (0.3 + rnd() * 0.4), ch = 1 + rnd() * 3.5, cd = b.d * (0.3 + rnd() * 0.5);
+          e.set((rnd() - 0.5) * 0.6, b.ry, (rnd() - 0.5) * 0.7);
+          q.setFromEuler(e);
+          m.compose(new THREE.Vector3(b.x + (rnd() - 0.5) * b.w * 0.5, b.h - 0.8, b.z + (rnd() - 0.5) * b.d * 0.5), q, new THREE.Vector3(cw, ch, cd));
+          chunks.setMatrixAt(ci++, m);
+        }
+      } else if (b.h > 16 && mi < 40) {
+        const mh = 3 + rnd() * 7;
+        m.compose(new THREE.Vector3(b.x, b.h - 0.5, b.z), q.identity(), new THREE.Vector3(0.18, mh, 0.18));
+        masts.setMatrixAt(mi++, m);
+        lights.push(b.x, b.h - 0.5 + mh + 0.1, b.z);
+      }
+    }
+    chunks.count = ci;
+    masts.count = mi;
+    this.scene.add(chunks, masts);
+    const lg = new THREE.BufferGeometry();
+    lg.setAttribute('position', new THREE.Float32BufferAttribute(lights, 3));
+    this.beaconMat = new THREE.PointsMaterial({ color: 0xff3020, size: 0.9, map: radialTexture(), sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    this.scene.add(new THREE.Points(lg, this.beaconMat));
+
+    // дальний слой — силуэты мегаполиса в тумане
+    const far = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: '#1d2026' }), 70);
+    for (let i = 0; i < 70; i++) {
+      const a = -Math.PI / 2 + (rnd() - 0.5) * Math.PI * 1.3;
+      const r = 120 + rnd() * 50;
+      const h = 12 + Math.pow(rnd(), 1.3) * 45;
+      e.set(0, rnd() * Math.PI, 0); q.setFromEuler(e);
+      m.compose(new THREE.Vector3(Math.cos(a) * r, -1, Math.sin(a) * r - 5), q, new THREE.Vector3(6 + rnd() * 10, h, 6 + rnd() * 10));
+      far.setMatrixAt(i, m);
+    }
+    this.scene.add(far);
+
+    // строительные краны
+    const craneMat = new THREE.MeshLambertMaterial({ color: '#2c2a2a' });
+    for (const [x, z, h, rot] of [[-38, -60, 34, 0.6], [44, -78, 40, -0.9]]) {
+      const cg = new THREE.Group();
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(0.8, h, 0.8), craneMat);
+      tower.position.y = h / 2;
+      const jib = new THREE.Mesh(new THREE.BoxGeometry(22, 0.6, 0.6), craneMat);
+      jib.position.set(6, h, 0);
+      const cable = new THREE.Mesh(new THREE.BoxGeometry(0.06, 8, 0.06), craneMat);
+      cable.position.set(13, h - 4, 0);
+      const hook = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1, 1.2), craneMat);
+      hook.position.set(13, h - 8.5, 0);
+      cg.add(tower, jib, cable, hook);
+      cg.position.set(x, -0.5, z);
+      cg.rotation.y = rot;
+      this.scene.add(cg);
+    }
   }
 
   // ---------- Частицы ----------
@@ -758,6 +822,7 @@ export class World {
     su.uCloudColor.value.copy(pal.hor).lerp(pal.top, 0.5).multiplyScalar(0.7);
     su.uCloud.value = wf.cloud;
     su.uStars.value = night * (1 - wf.cloud * 0.6);
+    if (this.beaconMat) this.beaconMat.opacity = (0.25 + night * 0.75) * (Math.sin(t * 2.4) > 0.2 ? 1 : 0.15);
     su.uTime.value = t;
     su.uLightning.value = flash;
     // солнце / луна
