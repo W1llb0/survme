@@ -766,3 +766,47 @@ body.threat-high #fx-threat { animation: threatPulse 2.2s ease-in-out infinite; 
   .threat { flex: 1; min-width: 0; }
   .th-ic { display: none; }
 }
+
+/* Плотность вариантов: ступени выставляет fitOpts(), чтобы карта события оставалась крупной */
+.opts.d1 .ef b ~ em { display: none; }
+.opts.d1 .ef em { max-width: 70px; }
+.opts.d1 .opt { gap: 4px; }
+.opts.d2 .opt { padding: 7px 8px; }
+.opts.d2 .opt .ef, .opts.d2 .opt .ef.it { height: 24px; font-size: 11.5px; }
+.opts.d2 .opt .ef b { font-size: 12.5px; }
+.opts.d2 .opt .ef .iart { width: 21px; height: 21px; }
+.opts.d2 .opt .ef .sicon { width: 18px; height: 18px; }
+.opts.d2 .opt-roll .k { display: none; }
+.opts.d2 .opt-br .mk { width: 17px; height: 17px; }
+.opts.d2 .opt-h { font-size: 15.5px; }
+.opts.d3 .opt-sp { display: none; }
+.opts.d3 .opt-fx, .opts.d3 .opt-br { flex-wrap: nowrap; overflow: hidden; }
+.opts.d3 .opt-roll .meter-s { display: none; }
+.opts { max-height: var(--opts-max, none); }
+
+/* Орда: значок в HUD и лист обороны */
+.status.horde { cursor: pointer; }
+.status.horde.now { animation: stampIn 0.45s var(--spring), hordePulse 1.6s ease-in-out infinite 0.5s; }
+@keyframes hordePulse { 50% { background: color-mix(in srgb, var(--c) 26%, transparent); } }
+.def-odds { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 12px; row-gap: 8px; padding: 6px 2px 12px; }
+.def-odds b { font-family: var(--display); font-weight: 500; font-size: 46px; line-height: 0.9; color: var(--oc); }
+.def-odds b small { font-size: 22px; opacity: 0.7; }
+.def-odds > span:not(.meter-s) { font-size: 15px; color: var(--dust); font-style: italic; line-height: 1.3; }
+.meter-s.big { grid-column: 1 / -1; width: 100%; height: 10px; }
+.def-row { display: flex; justify-content: space-between; align-items: baseline; padding: 9px 2px; border-bottom: 1px dashed rgba(232, 220, 194, 0.12); font-size: 15.5px; }
+.def-row b { font-family: var(--mono); font-size: 14px; color: #b7bf7c; }
+/* Разведка */
+.scout-row { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 10px; margin-bottom: 6px; text-align: left; background: rgba(232, 220, 194, 0.04); box-shadow: inset 0 0 0 1px rgba(232, 220, 194, 0.08); clip-path: var(--notch); color: var(--bone); }
+.scout-row:not(:disabled):active { background: rgba(232, 118, 58, 0.12); }
+.scout-row:disabled { opacity: 0.5; }
+.scout-row .go { flex: none; color: var(--ember); }
+.scout-row:disabled .go { color: var(--ash); }
+.scout-row > .lic { flex: none; width: 36px; height: 36px; display: grid; place-items: center; background: rgba(14, 12, 10, 0.6); border-radius: 50%; }
+.scout-row .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.scout-row .main b { font-family: var(--display); font-weight: 500; font-size: 18px; letter-spacing: 0.05em; text-transform: uppercase; }
+.scout-row .meta { display: flex; flex-wrap: wrap; gap: 4px; }
+.bcard.away { opacity: 0.85; }
+.tag.warn { color: var(--gold); box-shadow: inset 0 0 0 1px rgba(226, 181, 90, 0.35); }
+.locinfo .note.wx { margin-top: 10px; }
+.def-row span::first-letter { text-transform: uppercase; }
+.def-row.base b { color: var(--dust); }

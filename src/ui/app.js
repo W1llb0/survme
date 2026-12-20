@@ -1,5 +1,5 @@
 // Интерфейс: экраны, свайп-карты, HUD, листы инвентаря/лагеря/карты, меню.
-import { game, STAT_INFO, WEATHER, KIND_NAMES } from '../core/engine.js';
+import { game, STAT_INFO, WEATHER, KIND_NAMES, WEATHER_MOD, DEPLETION_NAMES } from '../core/engine.js';
 import { ITEMS, STATUSES, CATEGORIES, CAT_ORDER } from '../data/items.js';
 import { LOCATIONS, BUILDINGS, RECIPES, COMPANIONS, CHARACTERS, PERKS, ENDINGS, SEASONS, BLUEPRINTS } from '../data/world.js';
 import { ALL_CARDS } from '../data/cards/index.js';
@@ -315,6 +315,7 @@ function enterGame() {
     <div class="dock" id="dock"></div>
   </div>`;
   $('.screen.game').addEventListener('click', onGameClick);
+  stageRO?.observe($('.stage'));
   syncWorld(true);
   updateHud();
   renderCard(true);
@@ -334,6 +335,37 @@ function onGameClick(e) {
   if (a === 'camp') openCamp();
   if (a === 'map') openMap();
   if (a === 'retreat') confirmRetreat();
+  if (a === 'horde') openDefense();
+}
+
+// Оборона лагеря перед ордой: шанс отбиться и из чего он складывается
+function openDefense() {
+  openSheet({
+    title: 'Оборона лагеря',
+    sub: () => { const d = game.hordeIn(); return d <= 0 ? 'Орда придёт этой ночью' : `Орда придёт через ${d} ${plural(d, 'день', 'дня', 'дней')}, ночью`; },
+    render: (body) => {
+      const s = game.s;
+      const odds = game.hordeOdds();
+      const def = game.defense();
+      const pct = Math.round((odds || 0) * 100);
+      const weapon = game.bestWeapon();
+      const wb = weapon ? ITEMS[weapon].bonus.fight : 0;
+      const base = Math.round(((odds || 0) - def.add - wb) * 100);
+      const rows = `<div class="def-row base"><span>Вы сами: навыки и удача</span><b>${base}%</b></div>` + def.items.map(([name, v]) => `<div class="def-row"><span>${esc(name)}</span><b>+${Math.round(v * 100)}%</b></div>`).join('');
+      const missing = [];
+      if (!s.buildings.walls) missing.push('укрепления (лагерь → постройки)');
+      if (!s.buildings.traps) missing.push('ловушки');
+      if (!weapon) missing.push('оружие в схроне или рюкзаке');
+      ['horde_trench', 'horde_spikes', 'horde_bonfire'].forEach((f) => { if (!s.flags[f]) missing.push({ horde_trench: 'ров', horde_spikes: 'колья', horde_bonfire: 'кольцо костров' }[f]); });
+      body.innerHTML = `<div class="def-odds" style="--oc:${oddsColor(odds || 0)}"><b>${pct}<small>%</small></b><span>шанс отбиться, если держать оборону</span><span class="meter-s big"><i style="width:${pct}%"></i></span></div>
+        <div class="sec">Что помогает</div>
+        ${rows}
+        ${weapon ? `<div class="def-row"><span>${esc(ITEMS[weapon].name)}</span><b>+${Math.round(wb * 100)}%</b></div>` : ''}
+        ${!def.items.length ? `<div class="note">${icon('Info', { size: 14 })}<span>Пока лагерь почти беззащитен.</span></div>` : ''}
+        ${missing.length ? `<div class="sec">Чего не хватает</div><div class="note">${icon('Construction', { size: 14 })}<span>${missing.join(', ')}. Ров, колья и костры можно подготовить в событиях лагеря за пару дней до орды.</span></div>` : ''}
+        <div class="note">${icon('Moon', { size: 14 })}<span>Можно и затаиться: тогда всё решает скрытность, а провал стоит части запасов. Коктейли Молотова (2 шт.) открывают третий путь.</span></div>`;
+    },
+  });
 }
 
 function updateHud() {
@@ -353,7 +385,11 @@ function updateHud() {
     g.classList.toggle('low', v < 25);
     el.querySelector('.stat-val').innerHTML = `${Math.round(v)}${k === 'health' && max !== 100 ? `<small>/${max}</small>` : ''}`;
   }
-  $('#statuses').innerHTML = Object.keys(s.statuses).map((id) => {
+  const hd = game.hordeIn();
+  const hordeChip = s.horde && hd <= 3
+    ? `<button class="status horde${hd <= 0 ? ' now' : ''}" data-a="horde" style="--c:${hd <= 0 ? '#e0503f' : hd === 1 ? '#e8763a' : '#e2b55a'}">${icon('Skull', { size: 14 })}${hd <= 0 ? 'Орда этой ночью' : `Орда через ${hd} ${plural(hd, 'день', 'дня', 'дней')}`}</button>`
+    : '';
+  $('#statuses').innerHTML = hordeChip + Object.keys(s.statuses).map((id) => {
     const st = STATUSES[id];
     return `<button class="status" data-status="${id}" style="--c:${st.color}">${sico(id, 18)}${st.name}</button>`;
   }).join('');
@@ -436,6 +472,7 @@ function frameFor(v) {
   if (v.kind === 'report') return 'diary';
   if (v.kind === 'sortie_end') return 'map';
   if (v.kind === 'result') return v.back ? 'photo' : lastFrame;
+  if (v.id?.startsWith('horde_')) return 'metal';
   if (v.deck === 'story' || v.id?.startsWith('tut_') || v.id?.startsWith('intro_')) return 'letter';
   return { danger: 'metal', people: 'dossier', trade: 'ticket', mystic: 'tarot' }[v.tone] || 'photo';
 }
@@ -448,6 +485,7 @@ function cardArtFor(v) {
     return art({ id: v.id, icon: v.icon, deck: v.deck, tone: v.tone, ...env });
   }
   if (v.kind === 'result' && v.back) return art({ id: 'home' + s.day, subject: 'tent', scene: 'camp', tone: 'good', ...env });
+  if (v.kind === 'result' && v.scout) { const [subject] = COMP_ART[v.scout] || ['stranger']; return art({ id: 'scout' + v.scout + s.day, subject, scene: 'camp', tone: v.tone, ...env }); }
   if (v.kind === 'result') return art({ ...lastArt, tone: v.tone, ...env });
   if (v.kind === 'report') return art({ id: 'dawn' + s.day, subject: s.weather === 'snow' ? 'snow' : s.weather === 'storm' ? 'storm' : 'sky', scene: 'camp', tone: s.season === 'winter' ? 'people' : 'good', weather: s.weather });
   if (v.kind === 'sortie_end') return art({ id: 'end' + s.sortie.loc + s.day, subject: 'walker', scene: LOC_SCENE[s.sortie.loc], tone: 'neutral', ...env });
@@ -456,9 +494,10 @@ function cardArtFor(v) {
 
 function deckName(v) {
   const s = game.s;
-  if (v.kind === 'result') return v.back ? 'Возвращение' : 'Последствия';
+  if (v.kind === 'result') return v.back ? 'Возвращение' : v.scout ? 'Разведка' : 'Последствия';
   if (v.kind === 'report') return 'Рассвет';
   if (v.kind === 'sortie_end') return LOCATIONS[s.sortie.loc].name;
+  if (v.id?.startsWith('horde_')) return 'Орда';
   if (v.deck === 'story') return 'История';
   if (LOCATIONS[v.deck]) return LOCATIONS[v.deck].name;
   if (v.deck === 'sortie') return 'Дорога';
@@ -556,6 +595,24 @@ function fitCard(el = $('.card')) {
     el.style.setProperty('--fz', fz.toFixed(2));
   }
 }
+// Варианты не должны отъедать карту: если панели выше бюджета, ужимаем их по ступеням
+// d1 — без подписей у плашек с числом, d2 — мельче плашки и без помощников, d3 — исход провала одной строкой
+function fitOpts() {
+  const h = $('#choices');
+  const stage = $('.stage');
+  if (!h || !stage) return;
+  h.classList.remove('d1', 'd2', 'd3');
+  if (h.classList.contains('single')) return;
+  const budget = Math.max(112, Math.round(stage.clientHeight * 0.29));
+  h.style.setProperty('--opts-max', budget + 'px');
+  // высота содержимого: у панелей overflow:hidden, поэтому меряем их scrollHeight, а не контейнера
+  const need = () => Math.max(0, ...[...h.children].map((c) => c.scrollHeight));
+  for (const d of ['d1', 'd2', 'd3']) {
+    if (need() <= budget + 1) break;
+    h.classList.add(d);
+  }
+}
+const stageRO = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => fitOpts()) : null;
 // размер карты меняется вместе с HUD, панелями вариантов и окном — подгоняем заново
 const cardRO = typeof ResizeObserver !== 'undefined' ? new ResizeObserver((list) => list.forEach((e) => e.target.isConnected && fitCard(e.target))) : null;
 
@@ -617,6 +674,7 @@ function updateCardMeta(v) {
   } else {
     h.innerHTML = `<button class="opt left" data-hint="left">${optPanel(v.left, 'left')}</button><button class="opt right" data-hint="right">${optPanel(v.right, 'right')}</button>`;
   }
+  fitOpts();
   const t = $('#turn');
   if (t) t.innerHTML = v.kind === 'card' && v.hours ? `${icon('Clock', { size: 11 })}ход: ${v.hours} ч` : '';
 }
@@ -1083,17 +1141,59 @@ function openCamp() {
       } else {
         const ch = CHARACTERS[s.character];
         body.innerHTML = `<div class="sec">Вы</div><div class="bcard"><div class="thumb">${charArt(s.character)}</div><div class="main"><div class="name">${ch.name}</div><div class="desc">${ch.desc}</div></div></div>
-          <div class="sec">Спутники</div>` + (s.companions.length ? s.companions.map((id, i) => {
+          ${s.companions.length || !s.away ? '<div class="sec">Спутники</div>' : ''}` + (s.companions.length ? s.companions.map((id, i) => {
           const c = COMPANIONS[id];
           const [subject, scene] = COMP_ART[id] || ['stranger', 'camp'];
-          return `<div class="bcard" style="animation-delay:${i * 30}ms"><div class="thumb">${art({ id: 'c_' + id, subject, scene, tone: 'people' })}</div><div class="main"><div class="name">${c.name}<span class="tag">${c.role}</span></div><div class="desc">${c.desc}</div></div></div>`;
-        }).join('') + `<div class="note">${icon('Info', { size: 14 })}<span>Каждое утро спутники берут из схрона еду и воду.</span></div>` : `<div class="empty">${icon('UserRound', { size: 28, stroke: 1.4 })}<span class="hand">Вы одни. Пока что.</span>Люди встречаются на дорогах — не все с добром.</div>`);
+          const canScout = id !== 'kid' && !s.away && s.mode === 'camp';
+          return `<div class="bcard" style="animation-delay:${i * 30}ms"><div class="thumb">${art({ id: 'c_' + id, subject, scene, tone: 'people' })}</div><div class="main"><div class="name">${c.name}<span class="tag">${c.role}</span></div><div class="desc">${c.desc}</div>
+            ${id !== 'kid' ? `<div class="row-end"><button class="btn sm" data-scout="${id}" ${canScout ? '' : 'disabled'}>${icon('Footprints', { size: 15 })}На разведку</button></div>` : ''}</div></div>`;
+        }).join('') + `<div class="note">${icon('Info', { size: 14 })}<span>Каждое утро спутники берут из схрона еду и воду. На разведку можно отправить одного: он принесёт добычу, но может не вернуться.</span></div>` : (s.away ? '' : `<div class="empty">${icon('UserRound', { size: 28, stroke: 1.4 })}<span class="hand">Вы одни. Пока что.</span>Люди встречаются на дорогах — не все с добром.</div>`));
+        if (s.away) {
+          const c = COMPANIONS[s.away.id];
+          const [subject, scene] = COMP_ART[s.away.id] || ['stranger', 'camp'];
+          const left = Math.max(1, s.away.back - s.hoursTotal);
+          body.innerHTML += `<div class="sec">В пути</div><div class="bcard away"><div class="thumb off">${art({ id: 'c_' + s.away.id, subject, scene: LOC_SCENE[s.away.loc] || scene, tone: 'neutral' })}</div><div class="main"><div class="name">${c.name}<span class="tag">${LOCATIONS[s.away.loc].name}</span></div><div class="desc">Ушёл на разведку. Вернётся примерно через ${left} ${plural(left, 'час', 'часа', 'часов')}.</div></div></div>`;
+        }
       }
       body.onclick = (e) => {
         const c = e.target.closest('[data-craft]');
         if (c && game.craft(c.dataset.craft)) { audio.play('craft'); haptic(15); }
         const b = e.target.closest('[data-build]');
         if (b && game.build(b.dataset.build)) { audio.play('build'); haptic([20, 50, 20]); flash('good'); }
+        const sc = e.target.closest('[data-scout]');
+        if (sc) { audio.play('tap'); openScout(sc.dataset.scout); }
+      };
+    },
+  });
+}
+
+// Куда отправить спутника
+function openScout(cid) {
+  const c = COMPANIONS[cid];
+  openSheet({
+    title: `${c.name}: разведка`,
+    sub: 'Пойдёт один. Вернётся с добычей — если вернётся.',
+    render: (body) => {
+      const visible = Object.keys(LOCATIONS).filter((id) => !game.locationState(id).hidden && id !== 'tower');
+      body.innerHTML = visible.map((id) => {
+        const L = LOCATIONS[id];
+        const st = game.scoutState(cid, id);
+        const dep = game.s.depl[id] || 0;
+        const risk = Math.round(st.risk * 100);
+        return `<button class="scout-row" data-to="${id}" ${st.ok ? '' : 'disabled'}><span class="lic" style="color:${DANGER_C[L.danger]}">${icon(L.icon, { size: 20 })}</span>
+          <span class="main"><b>${L.name}</b><span class="meta"><span class="tag">${icon('Clock', { size: 11 })}${st.hours} ч</span><span class="tag ${risk >= 25 ? 'no' : ''}">${icon('Skull', { size: 11 })}риск ${risk}%</span><span class="tag">${icon('Package', { size: 11 })}×${st.n} ${LOOT_NAME[L.loot]}</span>${dep ? `<span class="tag no">${DEPLETION_NAMES[dep]}</span>` : ''}${st.why.map((w) => `<span class="tag no">${icon('Lock', { size: 10 })}${w}</span>`).join('')}</span></span>
+          <span class="go">${icon('ChevronRight', { size: 18 })}</span></button>`;
+      }).join('') + `<div class="note">${icon('Info', { size: 14 })}<span>Пока спутник в пути, он не ест из схрона, но и не помогает: ни бонусов, ни защиты лагеря.</span></div>`;
+      body.onclick = (e) => {
+        const b = e.target.closest('[data-to]');
+        if (!b || b.disabled) return;
+        const st = game.scoutState(cid, b.dataset.to);
+        if (!st.ok) return;
+        closeSheet();
+        if (game.sendScout(cid, b.dataset.to)) {
+          audio.play('depart');
+          toast(`${c.name} ушёл: ${LOCATIONS[b.dataset.to].name}. Вернётся через ${st.hours} ч`, 'Footprints', 'good');
+        }
       };
     },
   });
@@ -1125,12 +1225,15 @@ function mapSvg(sel, visible) {
     roads += `<path d="M${cx} ${cy} Q${mx.toFixed(1)} ${my.toFixed(1)} ${x} ${y}" fill="none" stroke="${sel === id ? '#e8763a' : 'rgba(232,220,194,.16)'}" stroke-width="${sel === id ? 1.8 : 1}" ${sel === id ? 'class="route"' : 'stroke-dasharray="2 4"'}/>`;
     const L = LOCATIONS[id];
     const col = locked ? '#6e6558' : DANGER_C[L.danger];
+    const dep = game.s.depl?.[id] || 0;
     pins += `<g class="pin ${sel === id ? 'sel' : ''}" data-loc="${id}" transform="translate(${x} ${y})">
       <circle r="22" fill="transparent"/>
       ${sel === id ? `<circle class="pulse" r="13" fill="none" stroke="${col}" stroke-width="1.5"/>` : ''}
       <circle r="13" fill="#161310" stroke="${col}" stroke-width="${sel === id ? 2.2 : 1.4}"/>
       <g transform="translate(-7 -7)" color="${locked ? '#6e6558' : '#e9dfc9'}">${icon(locked ? 'Lock' : L.icon, { size: 14, stroke: 1.8 })}</g>
       <text y="26" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" letter-spacing=".04em" fill="${sel === id ? '#ffad6b' : locked ? 'rgba(232,220,194,.5)' : 'rgba(232,220,194,.82)'}">${(MAP_SHORT[id] || L.name).toUpperCase()}</text>
+      ${!locked && dep ? `<g transform="translate(10 -16)">${[0, 1, 2].map((k) => `<circle cx="${k * 5}" r="1.8" fill="${k < 3 - dep ? '#b7bf7c' : 'rgba(232,220,194,.2)'}"/>`).join('')}</g>` : ''}
+      ${!locked && !game.s.visited?.[id] ? `<circle cx="11" cy="-11" r="3.2" fill="#e2b55a" stroke="#161310" stroke-width="1.2"/>` : ''}
     </g>`;
   }
   return `<svg class="map" viewBox="0 0 340 236" xmlns="http://www.w3.org/2000/svg">
@@ -1154,7 +1257,7 @@ function openMap() {
   let sel = null;
   openSheet({
     title: 'Вылазка',
-    sub: () => (game.isNight ? 'Ночь: угроза выше, но и тени гуще' : `${pad(game.s.hour)}:00 · куда идём?`),
+    sub: () => (game.isNight ? 'Ночь: угроза выше, но добычи больше' : `${pad(game.s.hour)}:00 · куда идём?`),
     render: (body) => {
       const visible = Object.keys(LOCATIONS).filter((id) => !game.locationState(id).hidden);
       const unknown = Object.keys(LOCATIONS).length - visible.length;
@@ -1164,7 +1267,12 @@ function openMap() {
         const st = game.locationState(sel);
         info = `<div class="locinfo fade-in"><h3><span style="color:${DANGER_C[L.danger]}">${icon(L.icon, { size: 20 })}</span>${L.name}</h3><p>${L.desc}</p>
           <div class="meta"><span class="tag">Опасность <span class="pips red">${[1, 2, 3, 4, 5].map((k) => `<i class="${k <= L.danger ? 'on' : ''}"></i>`).join('')}</span></span><span class="tag">${icon('Clock', { size: 11 })}${st.travel} ч пути</span><span class="tag">${icon('Layers', { size: 11 })}${L.length[0]}–${L.length[1]} событий</span>
-          ${L.tags.map((t) => `<span class="tag">${t}</span>`).join('')}${st.locked.map((l) => `<span class="tag no">${icon('Lock', { size: 10 })}${l}</span>`).join('')}</div></div>`;
+          ${L.tags.map((t) => `<span class="tag">${t}</span>`).join('')}
+          ${st.first ? `<span class="tag ok">${icon('Sparkles', { size: 11 })}впервые: +1 находка</span>` : ''}
+          ${!st.first || st.depl ? `<span class="tag ${st.depl >= 2 ? 'no' : st.depl ? 'warn' : 'ok'}">${icon('Package', { size: 11 })}${DEPLETION_NAMES[st.depl]}</span>` : ''}
+          ${game.isNight ? `<span class="tag ok">${icon('Moon', { size: 11 })}ночь: +1 находка</span>` : ''}
+          ${st.locked.map((l) => `<span class="tag no">${icon('Lock', { size: 10 })}${l}</span>`).join('')}</div>
+          ${WEATHER_MOD[game.s.weather]?.note ? `<div class="note wx">${itemArt('w_' + game.s.weather, 18) || icon(WEATHER[game.s.weather].icon, { size: 14 })}<span>${WEATHER_MOD[game.s.weather].note}</span></div>` : ''}</div>`;
       } else info = `<div class="note">${icon('MapPin', { size: 14 })}<span>Выберите точку на карте.${unknown ? ` Есть места, о которых вы пока не знаете (${unknown}).` : ''}</span></div>`;
       body.innerHTML = `<div class="mapwrap">${mapSvg(sel, visible)}</div>${info}`;
       body.onclick = (e) => {
@@ -1233,6 +1341,7 @@ function openGameMenu() {
           <div><b>${s.stats_.cards}</b><span>${plural(s.stats_.cards, 'событие', 'события', 'событий')}</span></div>
           <div><b>${s.stats_.sorties}</b><span>${plural(s.stats_.sorties, 'вылазка', 'вылазки', 'вылазок')}</span></div>
           <div><b>${s.stats_.crafted}</b><span>создано</span></div>
+          ${s.stats_.hordes ? `<div><b>${s.stats_.hordesWon || 0}/${s.stats_.hordes}</b><span>орд отбито</span></div>` : ''}
         </div>
         <div class="note">${icon('Info', { size: 14 })}<span>Свайп или стрелки ← → для выбора. Прогресс сохраняется автоматически.</span></div>`;
       body.onclick = (e) => {

@@ -13,6 +13,10 @@ export const ACHIEVEMENTS = {
   builder: { name: 'Прораб', icon: 'Construction', desc: 'Построить 6 разных построек' },
   crafter: { name: 'Мастер', icon: 'Hammer', desc: 'Создать 15 предметов за забег' },
   stalker: { name: 'Сталкер', icon: 'Footprints', desc: 'Совершить 10 вылазок за забег' },
+  horde: { name: 'Стена', icon: 'Castle', desc: 'Отбить орду' },
+  horde3: { name: 'Волнолом', icon: 'Shield', desc: 'Отбить три орды за забег' },
+  scout: { name: 'Разведчик', icon: 'Footprints', desc: 'Трижды отправить спутника на разведку' },
+  explorer: { name: 'Картограф', icon: 'Map', desc: 'Побывать в 7 разных местах за забег' },
   military: { name: 'Запретная зона', icon: 'ShieldAlert', desc: 'Побывать на военной базе' },
   broken: { name: 'Сломленный', icon: 'Brain', desc: 'Потерять рассудок' },
   daily: { name: 'Ежедневник', icon: 'CalendarDays', desc: 'Сыграть ежедневный забег' },
@@ -124,6 +128,10 @@ export function finishRun(state) {
   if (state.stats_.crafted >= 15) unlockAchievement('crafter', newAch);
   if (state.stats_.sorties >= 10) unlockAchievement('stalker', newAch);
   if (state.flags.__visited_military) unlockAchievement('military', newAch);
+  if ((state.stats_.hordesWon || 0) >= 1) unlockAchievement('horde', newAch);
+  if ((state.stats_.hordesWon || 0) >= 3) unlockAchievement('horde3', newAch);
+  if ((state.stats_.scouts || 0) >= 3) unlockAchievement('scout', newAch);
+  if (Object.keys(state.visited || {}).length >= 7) unlockAchievement('explorer', newAch);
   if (state.over?.cause === 'sanity') unlockAchievement('broken', newAch);
   if (state.daily) unlockAchievement('daily', newAch);
   if (Object.keys(m.seen).length >= 120) unlockAchievement('chronicler', newAch);

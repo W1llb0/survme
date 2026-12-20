@@ -14,8 +14,9 @@ const TONES = new Set(['neutral', 'danger', 'good', 'mystic', 'trade', 'people',
 const KINDS = new Set(['fight', 'stealth', 'social', 'craft', 'survival', 'luck']);
 const TIMES = new Set(['morning', 'day', 'evening', 'night']);
 const SEASONS = new Set(['autumn', 'winter', 'spring', 'summer']);
+const WEATHERS = new Set(['clear', 'rain', 'fog', 'snow', 'storm', 'ash']);
 const STATS = new Set(['health', 'food', 'water', 'sanity']);
-const COND_KEYS = new Set(['minDay', 'maxDay', 'time', 'season', 'flags', 'notFlags', 'anyFlags', 'has', 'lacks', 'building', 'noBuilding', 'companions', 'companion', 'noCompanion', 'stat', 'status', 'noStatus', 'character', 'threat', 'location', 'chance']);
+const COND_KEYS = new Set(['minDay', 'maxDay', 'time', 'season', 'flags', 'notFlags', 'anyFlags', 'has', 'lacks', 'building', 'noBuilding', 'companions', 'companion', 'noCompanion', 'stat', 'status', 'noStatus', 'character', 'threat', 'location', 'chance', 'weather', 'hordeIn']);
 const FX_KEYS = new Set(['health', 'food', 'water', 'sanity', 'give', 'take', 'loot', 'flag', 'unflag', 'status', 'cure', 'hours', 'threat', 'companion', 'loseCompanion', 'damageBuilding', 'raid', 'next', 'endSortie', 'ending', 'death', 'extend']);
 
 const ids = new Map();
@@ -53,6 +54,8 @@ function checkCond(id, c, where) {
   (c.status || []).forEach((s) => !STATUSES[s] && err(id, `${where}.status: ${s}`));
   (c.noStatus || []).forEach((s) => !STATUSES[s] && err(id, `${where}.noStatus: ${s}`));
   (c.character || []).forEach((s) => !CHARACTERS[s] && err(id, `${where}.character: ${s}`));
+  (c.weather || []).forEach((w) => !WEATHERS.has(w) && err(id, `${where}.weather: ${w}`));
+  if (c.hordeIn && (!['<', '>'].includes(c.hordeIn[0]) || typeof c.hordeIn[1] !== 'number')) err(id, `${where}.hordeIn: ожидается ['<'|'>', число]`);
 }
 
 function checkFx(id, fx, where) {
@@ -126,6 +129,7 @@ for (const [from, to] of nexts) if (!ids.has(to)) err(from, `next -> несущ�
 for (const loc of Object.values(LOCATIONS)) if (loc.req?.flag) flagsUsed.add(loc.req.flag);
 for (const r of RECIPES) if (r.bp) flagsUsed.add(r.bp);
 Object.keys(BLUEPRINTS).forEach((b) => flagsUsed.add(b));
+['horde_trench', 'horde_spikes', 'horde_bonfire', 'horde_help'].forEach((f) => flagsUsed.add(f)); // engine defense()
 for (const f of flagsUsed) if (!flagsSet.has(f)) err('flags', `флаг "${f}" нигде не выставляется`);
 for (const f of flagsSet) if (!flagsUsed.has(f)) warn('flags', `флаг "${f}" выставляется, но не проверяется`);
 

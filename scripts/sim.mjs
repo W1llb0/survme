@@ -42,6 +42,12 @@ for (let r = 0; r < RUNS; r++) {
         }
         if (s.mode === 'camp') {
           for (const b of ['collector', 'bench', 'walls', 'garden', 'bed', 'traps', 'stove', 'radio', 'car']) if (g.buildState(b).can) g.build(b);
+          // разведка спутником
+          if (!s.away && s.companions.length && g.rand() < 0.15) {
+            const cid = s.companions.find((c) => c !== 'kid');
+            const locs = cid ? Object.keys(LOCATIONS).filter((l) => g.scoutState(cid, l).ok) : [];
+            if (locs.length) g.sendScout(cid, locs[Math.floor(g.rand() * locs.length)]);
+          }
           for (const rc of RECIPES) if (['r_boil', 'r_cook', 'r_bandage', 'r_tea', 'r_spear', 'r_flashlight', 'r_gasmask', 'r_warm'].includes(rc.id) && g.recipeState(rc).can) g.craft(rc.id);
           const supplies = Object.entries(s.stash).filter(([id]) => ['food', 'water'].includes(ITEMS[id].cat)).reduce((a, [, n]) => a + n, 0);
           if (s.current?.t === 'card' && (supplies < 4 + s.companions.length * 2 || g.rand() < 0.25)) {
@@ -72,6 +78,7 @@ for (let r = 0; r < RUNS; r++) {
   for (const f of Object.keys(g.s.flags)) flagHits[f] = (flagHits[f] || 0) + 1;
   for (const [b, l] of Object.entries(g.s.buildings)) if (l) builtHits[b] = (builtHits[b] || 0) + 1;
   sortieCount += g.s.stats_.sorties; foundTotal += g.s.stats_.found;
+  results.hordes = (results.hordes || 0) + (g.s.stats_.hordes || 0); results.won = (results.won || 0) + (g.s.stats_.hordesWon || 0); results.scouts = (results.scouts || 0) + (g.s.stats_.scouts || 0);
   const o = g.s.over;
   results.push(g.s.day);
   if (o?.type === 'ending') endings[o.ending] = (endings[o.ending] || 0) + 1;
@@ -87,4 +94,5 @@ console.log(`Вылазок за забег: ${(sortieCount / RUNS).toFixed(1)},
 console.log('Флаги (в скольких забегах):', JSON.stringify(flagHits));
 console.log('Постройки:', JSON.stringify(builtHits));
 console.log('Уникальных карт увидено:', seenCards.size);
+console.log(`Орды: ${(results.hordes / RUNS).toFixed(2)} за забег, отбито ${(100 * results.won / Math.max(1, results.hordes)).toFixed(0)}%; разведок: ${(results.scouts / RUNS).toFixed(2)}`);
 if (errors.length) { console.log(`\nОШИБКИ (${errors.length}):`); console.log([...new Set(errors)].slice(0, 8).join('\n\n')); process.exit(1); }

@@ -45,6 +45,21 @@ const WEATHER_TABLE = {
   summer: [['clear', 6], ['ash', 2], ['storm', 2]],
 };
 
+// Как погода меняет вылазку: поправки к броскам, стартовая угроза, дорога
+export const WEATHER_MOD = {
+  clear: {},
+  rain: { stealth: 0.05, threat: -4, note: 'дождь глушит шаги: скрытность +5%, угроза −4' },
+  fog: { stealth: 0.12, fight: -0.05, threat: -8, note: 'в тумане легче пройти незаметно: скрытность +12%, бой −5%' },
+  snow: { survival: -0.08, travel: 1, note: 'снег: дорога на час дольше, выживание −8%' },
+  storm: { stealth: 0.08, survival: -0.1, threat: -6, note: 'гроза: шум скрывает вас, но выживание −10%' },
+  ash: { survival: -0.06, thirst: 1.3, note: 'пепельный ветер: жажда сильнее, выживание −6%' },
+};
+// Орда: раз в неделю шатуны стягиваются к лагерю
+export const HORDE_EVERY = 7;
+export const HORDE_FIRST = 7;
+// Истощение локаций: каждая вылазка снимает одну находку в конце, восстановление — 1 уровень за 3 дня
+export const DEPLETION_NAMES = ['нетронуто', 'добыча поредела', 'почти пусто', 'разграблено'];
+
 class Emitter {
   constructor() { this.l = {}; }
   on(e, f) { (this.l[e] ||= []).push(f); }
@@ -66,6 +81,13 @@ export class Game extends Emitter {
   load() {
     const r = this.hasSave();
     if (!r) return false;
+    // старые сохранения: новые поля
+    r.horde ||= { day: Math.max(HORDE_FIRST, r.day + 3), n: 0 };
+    r.depl ||= {};
+    r.visited ||= {};
+    if (r.away === undefined) r.away = null;
+    r.stats_.hordes ??= 0;
+    r.stats_.scouts ??= 0;
     this.s = r;
     return true;
   }
@@ -102,7 +124,9 @@ export class Game extends Emitter {
       queue: [], current: null, pendingReports: [], pendingReturn: false,
       weather: 'clear', season: 'autumn',
       lastDamage: 'wound',
-      stats_: { crafted: 0, sorties: 0, cards: 0, maxCompanions: 0, found: 0 },
+      stats_: { crafted: 0, sorties: 0, cards: 0, maxCompanions: 0, found: 0, hordes: 0, scouts: 0 },
+      horde: { day: HORDE_FIRST, n: 0 },
+      depl: {}, visited: {}, away: null,
       noPerks: !usePerks,
       over: null,
     };
@@ -189,6 +213,12 @@ export class Game extends Emitter {
       if (c.threat[0] === '<' && !(t < c.threat[1])) return false;
     }
     if (c.location && s.sortie?.loc !== c.location) return false;
+    if (c.weather && !c.weather.includes(s.weather)) return false;
+    if (c.hordeIn) {
+      const d = this.hordeIn();
+      if (c.hordeIn[0] === '<' && !(d < c.hordeIn[1])) return false;
+      if (c.hordeIn[0] === '>' && !(d > c.hordeIn[1])) return false;
+    }
     if (c.chance !== undefined && this.rand() > c.chance) return false;
     return true;
   }
@@ -241,7 +271,12 @@ export class Game extends Emitter {
         if (b) { p += b; parts.push(COMPANIONS[c].name); }
       }
     }
+    if (s.mode === 'sortie' && kind !== 'luck') {
+      const wm = WEATHER_MOD[s.weather]?.[kind];
+      if (wm) { p += wm; if (wm > 0) parts.push(WEATHER[s.weather].name); }
+    }
     for (const b of roll.bonus || []) {
+      if (b.defense) { const d = this.defense(); p += d.add; if (d.add > 0) parts.unshift('оборона'); continue; }
       if (b.has && !this.hasItem(b.has)) continue;
       if (b.companion && !s.companions.includes(b.companion)) continue;
       if (b.character && s.character !== b.character) continue;
@@ -252,6 +287,42 @@ export class Game extends Emitter {
     if (s.stats.sanity < 25) p -= 0.08;
     p = Math.max(0.05, Math.min(0.95, p));
     return { p, weapon, parts };
+  }
+
+  // Оборона лагеря для орды: укрепления, ловушки, люди, подготовка
+  defense() {
+    const s = this.s;
+    const b = s.buildings;
+    const items = [];
+    const add = (n, name) => { if (n) items.push([name, n]); return n; };
+    let p = 0;
+    p += add((b.walls || 0) * 0.12, 'укрепления');
+    p += add((b.traps || 0) * 0.07, 'ловушки');
+    p += add(s.companions.includes('soldier') ? 0.08 : 0, 'Борис');
+    p += add(s.companions.includes('hunter') ? 0.05 : 0, 'Сокол');
+    p += add(s.companions.includes('dog') ? 0.03 : 0, 'Гром');
+    p += add(Math.min(4, s.companions.filter((c) => c !== 'kid').length) * 0.03, 'люди');
+    p += add(s.flags.horde_trench ? 0.1 : 0, 'ров');
+    p += add(s.flags.horde_spikes ? 0.08 : 0, 'колья');
+    p += add(s.flags.horde_bonfire ? 0.06 : 0, 'костры');
+    p += add(s.flags.horde_help ? 0.06 : 0, 'беженцы');
+    return { add: p, items };
+  }
+
+  hordeIn() {
+    const h = this.s.horde;
+    return h ? h.day - this.s.day : 99;
+  }
+
+  hordeCard() {
+    return 'horde_' + Math.min(3, (this.s.horde?.n || 0) + 1);
+  }
+
+  // Шанс отбиться — для подсказки в HUD
+  hordeOdds() {
+    const c = CARDS[this.hordeCard()];
+    const v = this.variant(c.right);
+    return v.roll ? this.rollChance(v.roll).p : null;
   }
 
   // ---------- Эффекты ----------
@@ -428,6 +499,7 @@ export class Game extends Emitter {
       if (!warm) { sanD += 0.15; this.changeStat('health', -0.3, 'cold'); }
     }
     if (season === 'summer') waterD *= 1.3;
+    if (s.mode === 'sortie' && WEATHER_MOD[s.weather]?.thirst) waterD *= WEATHER_MOD[s.weather].thirst;
     if (s.mode === 'camp' && this.isNight) sanD = -0.22 - (s.buildings.bed ? 0.1 : 0) - (s.companions.length ? 0.06 : 0); // сон
     this.changeStat('food', -foodD);
     this.changeStat('water', -waterD);
@@ -517,6 +589,11 @@ export class Game extends Emitter {
       lines.push(`${COMPANIONS[id].name} ушёл ночью — кормить было нечем.`);
     }
     if (s.season !== prevSeason) lines.unshift(seasonLine(s.season));
+    if (s.day % 3 === 0) for (const k of Object.keys(s.depl)) { s.depl[k] -= 1; if (s.depl[k] <= 0) delete s.depl[k]; }
+    const hd = this.hordeIn();
+    if (hd === 2) lines.push('На горизонте пыль: шатуны сбиваются в орду. Через две ночи они будут здесь.');
+    if (hd === 1) lines.push('Орда ближе. Завтра ночью она подойдёт к лагерю — готовьте оборону.');
+    if (hd === 0) lines.push('Сегодня ночью придёт орда. Земля уже гудит от шагов.');
     if (s.season === 'winter' && !(b.stove > 0 || this.hasAnywhere('warm_clothes'))) lines.push('Холод пробирает до костей. Нужна печь или тёплая одежда.');
     s.pendingReports.push({ day: s.day, gains, lines, weather: s.weather });
   }
@@ -573,6 +650,11 @@ export class Game extends Emitter {
       const id = s.queue.shift();
       if (CARDS[id]) { s.current = { t: 'card', id }; return; }
     }
+    if (s.mode === 'camp' && s.away && s.hoursTotal >= s.away.back) { this.scoutReturn(); return; }
+    if (s.mode === 'camp' && s.horde && (s.day > s.horde.day || (s.day === s.horde.day && s.hour >= 18))) {
+      s.current = { t: 'card', id: this.hordeCard() };
+      return;
+    }
     if (s.mode === 'sortie') {
       if (s.sortie.threat >= 100) { s.current = { t: 'card', id: 'core_ambush' }; return; }
       if (s.sortie.left <= 0) { s.current = { t: 'sortie_end' }; return; }
@@ -588,7 +670,7 @@ export class Game extends Emitter {
     if (!cur) return null;
     if (cur.t === 'card') {
       const c = CARDS[cur.id];
-      const isStory = c.deck === 'story' || c.id.startsWith('tut_') || c.id.startsWith('intro_');
+      const isStory = (c.deck === 'story' && !c.id.startsWith('horde_')) || c.id.startsWith('tut_') || c.id.startsWith('intro_');
       const mk = (side) => {
         const v = this.variant(c[side]);
         const out = { label: v.label, gated: !!v.req, now: this.summarizeFx(v.fx), preview: {} };
@@ -625,7 +707,7 @@ export class Game extends Emitter {
       return {
         kind: 'sortie_end', title: 'Пора назад', icon: 'Route', tone: 'neutral',
         text: full ? 'Рюкзак полон. Дальше — только жадность.' : `${loc.name} ещё хранит добычу, но угроза растёт. Рюкзак: ${w}/${s.capacity}.`,
-        left: { label: 'Ещё немного', preview: {}, risk: true, now: [{ k: 'extend', n: 1 }, { k: 'threat', d: 12 }, { k: 'hours', h: 2 }] }, right: { label: 'Домой', preview: {}, now: [{ k: 'home' }, { k: 'loot', table: loc.loot, n: 1 + Math.floor(s.sortie.cards / 2) }, { k: 'hours', h: s.sortie.travel }] },
+        left: { label: 'Ещё немного', preview: {}, risk: true, now: [{ k: 'extend', n: 1 }, { k: 'threat', d: 12 }, { k: 'hours', h: 2 }] }, right: { label: 'Домой', preview: {}, now: [{ k: 'home' }, ...(this.sortieLootN() ? [{ k: 'loot', table: loc.loot, n: this.sortieLootN() }] : []), { k: 'hours', h: s.sortie.travel }] },
       };
     }
     return null;
@@ -660,6 +742,7 @@ export class Game extends Emitter {
       markSeen(card.id);
       if (card.id === 'tut_4') { getMeta().tutorial = true; saveMeta(); }
       this.applyFx(v.fx, card);
+      if (card.id.startsWith('horde_')) this.hordeDone();
       let outcome = null;
       let success = null;
       if (v.roll && !s.over) {
@@ -671,9 +754,10 @@ export class Game extends Emitter {
         success = this.rand() < r.p;
         outcome = success ? v.roll.ok : v.roll.fail;
         this.applyFx(outcome?.fx, card);
+        if (card.id.startsWith('horde_') && success) s.stats_.hordesWon = (s.stats_.hordesWon || 0) + 1;
       }
       const text = outcome?.text || v.text;
-      const isStory = card.deck === 'story' || card.id.startsWith('tut_') || card.id.startsWith('intro_');
+      const isStory = (card.deck === 'story' && !card.id.startsWith('horde_')) || card.id.startsWith('tut_') || card.id.startsWith('intro_');
       if (!s.over && !isStory) {
         if (s.mode === 'camp') this.passHours(6);
         else if (s.sortie) { this.passHours(2); s.sortie.left -= 1; s.sortie.cards += 1; }
@@ -691,6 +775,77 @@ export class Game extends Emitter {
     this.checkDeath();
     this.save();
     this.emit('update', { log: this.log, result });
+  }
+
+  hordeDone() {
+    const s = this.s;
+    s.horde.n += 1;
+    s.horde.day = s.day + HORDE_EVERY;
+    s.stats_.hordes += 1;
+    ['horde_trench', 'horde_spikes', 'horde_bonfire', 'horde_help'].forEach((f) => delete s.flags[f]);
+  }
+
+  // ---------- Разведка спутником ----------
+  scoutState(id, loc) {
+    const s = this.s;
+    const L = LOCATIONS[loc];
+    const st = this.locationState(loc);
+    const c = COMPANIONS[id];
+    if (!c || !s.companions.includes(id) || st.hidden) return { ok: false, why: ['недоступно'], risk: 0, hours: 0, n: 0 };
+    const why = [];
+    if (s.away) why.push(`${COMPANIONS[s.away.id].name} уже в пути`);
+    if (id === 'kid') why.push('Лиза слишком мала');
+    if (s.mode !== 'camp') why.push('только из лагеря');
+    if (L.req?.item && !this.count(L.req.item, 'stash')) why.push(`нужен ${ITEMS[L.req.item].name.toLowerCase()} в схроне`);
+    if (L.minDay && s.day < L.minDay) why.push(`с ${L.minDay}-го дня`);
+    const skill = { hunter: 0.5, soldier: 0.55, dog: 0.7, engineer: 1, doctor: 1.1, trader: 0.9 }[id] ?? 1;
+    const risk = Math.min(0.6, L.danger * 0.07 * skill + (this.isNight ? 0.05 : 0));
+    const hours = L.travel * 2 + 6 + (WEATHER_MOD[s.weather]?.travel || 0) * 2;
+    const n = 2 + (id === 'hunter' && loc === 'forest' ? 1 : 0) + (id === 'engineer' && loc === 'factory' ? 1 : 0) + (id === 'trader' && loc === 'supermarket' ? 1 : 0) - Math.min(2, s.depl[loc] || 0);
+    return { ok: why.length === 0, why, risk, hours, n: Math.max(1, n) };
+  }
+
+  sendScout(id, loc) {
+    const s = this.s;
+    const st = this.scoutState(id, loc);
+    if (!st.ok) return false;
+    s.companions = s.companions.filter((c) => c !== id);
+    s.away = { id, loc, back: s.hoursTotal + st.hours, risk: st.risk, n: st.n };
+    s.stats_.scouts += 1;
+    s.depl[loc] = Math.min(3, (s.depl[loc] || 0) + 1);
+    this.save();
+    this.emit('update', { log: [], quiet: true, scout: id });
+    return true;
+  }
+
+  scoutReturn() {
+    const s = this.s;
+    const a = s.away;
+    s.away = null;
+    const c = COMPANIONS[a.id];
+    const L = LOCATIONS[a.loc];
+    this.log = [];
+    const r = this.rand();
+    let text, tone = 'good', success = true, icon = 'Footprints';
+    if (r < a.risk * 0.35) {
+      text = `${c.name} не вернулся из места «${L.name}». Только к вечеру вы понимаете, что ждать больше нечего.`;
+      tone = 'danger'; success = false; icon = 'Skull';
+      this.changeStat('sanity', -12);
+      this.addLog({ t: 'stat', k: 'sanity', d: -12 });
+      this.addLog({ t: 'comp', id: a.id, add: false });
+    } else {
+      s.companions.push(a.id);
+      if (r < a.risk) {
+        text = `${c.name} вернулся из места «${L.name}» хромая и с полупустым мешком. Нарвался на кого-то, но ушёл.`;
+        tone = 'danger'; success = false;
+        this.rollLoot(L.loot, Math.max(1, a.n - 1));
+      } else {
+        text = `${c.name} вернулся из места «${L.name}». Мешок тяжёлый, на лице — усталая улыбка.`;
+        this.rollLoot(L.loot, a.n);
+        if (this.rand() < 0.25) this.rollLoot('rare', 1);
+      }
+    }
+    s.current = { t: 'result', title: icon === 'Skull' ? 'Пустое место у огня' : 'Разведка', text, icon, tone, log: this.log.slice(), success, scout: a.id };
   }
 
   // ---------- Предметы ----------
@@ -838,6 +993,13 @@ export class Game extends Emitter {
   }
 
   // ---------- Вылазки ----------
+  // Находки, которые ждут в конце вылазки при возвращении домой
+  sortieLootN() {
+    const so = this.s.sortie;
+    if (!so) return 0;
+    return Math.max(0, 1 + Math.floor(so.cards / 2) - (so.depl || 0) + (so.first ? 1 : 0) + (so.night ? 1 : 0));
+  }
+
   locationState(id) {
     const s = this.s;
     const L = LOCATIONS[id];
@@ -845,10 +1007,13 @@ export class Game extends Emitter {
     const locked = [];
     if (L.minDay && s.day < L.minDay) locked.push(`с ${L.minDay}-го дня`);
     if (L.req?.item && !this.count(L.req.item, 'bag')) locked.push(`нужен ${ITEMS[L.req.item].name.toLowerCase()} в рюкзаке`);
-    let travel = L.travel - (this.count('map', 'bag') ? 1 : 0);
+    if (s.current?.id?.startsWith('horde_')) locked.push('орда у ворот');
+    let travel = L.travel - (this.count('map', 'bag') ? 1 : 0) + (WEATHER_MOD[s.weather]?.travel || 0);
     if (s.buildings.car) travel = Math.ceil(travel / 2);
     travel = Math.max(1, travel);
-    return { hidden: false, locked, travel, ok: locked.length === 0 && s.mode === 'camp' };
+    const depl = s.depl?.[id] || 0;
+    const first = !s.visited?.[id];
+    return { hidden: false, locked, travel, depl, first, ok: locked.length === 0 && s.mode === 'camp' };
   }
 
   startSortie(id) {
@@ -859,7 +1024,8 @@ export class Game extends Emitter {
     this.log = [];
     s.current = null;
     s.mode = 'sortie';
-    s.sortie = { loc: id, left: randInt(s, L.length[0], L.length[1]), threat: L.danger * 7 + (this.isNight ? 15 : 0), cards: 0, found: {}, travel: st.travel, startHour: s.hoursTotal };
+    const night = this.isNight;
+    s.sortie = { loc: id, left: randInt(s, L.length[0], L.length[1]), threat: Math.max(0, L.danger * 7 + (night ? 15 : 0) + (WEATHER_MOD[s.weather]?.threat || 0)), cards: 0, found: {}, travel: st.travel, startHour: s.hoursTotal, night, first: st.first, depl: st.depl };
     s.stats_.sorties += 1;
     if (id === 'military') s.flags.__visited_military = true;
     this.passHours(st.travel);
@@ -889,7 +1055,9 @@ export class Game extends Emitter {
     const s = this.s;
     const sortie = s.sortie;
     if (!sortie) return;
-    if (!fled) this.rollLoot(LOCATIONS[sortie.loc].loot, 1 + Math.floor(sortie.cards / 2));
+    if (!fled) { const n = this.sortieLootN(); if (n > 0) this.rollLoot(LOCATIONS[sortie.loc].loot, n); }
+    s.visited[sortie.loc] = (s.visited[sortie.loc] || 0) + 1;
+    s.depl[sortie.loc] = Math.min(3, (s.depl[sortie.loc] || 0) + 1);
     this.passHours(sortie.travel);
     if (s.over) return;
     s.mode = 'camp';
@@ -905,6 +1073,8 @@ export class Game extends Emitter {
     const lines = [];
     const n = Object.values(found).reduce((a, b) => a + b, 0);
     lines.push(n ? `Вылазка в «${L.name}» окончена. Ресурсы перенесены в схрон.` : `Вы вернулись из «${L.name}» почти ни с чем.`);
+    if (!fled && sortie.first) lines.push('Новое место — нетронутые углы.');
+    if (!fled && (sortie.depl || 0) >= 2) lines.push('Здесь уже почти всё вынесли — стоит поискать другие места.');
     s.current = { t: 'result', title: 'Дома', text: lines.join(' '), icon: 'Tent', tone: 'good', log: Object.entries(found).map(([id, k]) => ({ t: 'item', id, n: k })), success: null, back: true };
     this.emit('sortie', 'end');
   }
