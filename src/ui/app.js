@@ -517,7 +517,7 @@ function fxChip(e, { big = false } = {}) {
   switch (e.k) {
     case 'stat': if (!e.d) return ''; return chip(e.d > 0 ? 'up' : 'down', statIcon(e.s, sz + 7), sign(e.d), '', STAT_C[e.s]);
     case 'item': return chip(`${e.n > 0 ? 'up' : 'down'} it`, iico(e.id, big ? 32 : 28), sign(e.n), ITEMS[e.id].name);
-    case 'loot': return chip('up', itemArt('ui_crate', sz + 9), e.n > 1 ? `×${e.n}` : '', `добыча: ${LOOT_NAME[e.table] || e.table}`);
+    case 'loot': return chip('up', itemArt('ui_crate', sz + 9), e.n > 1 ? `×${e.n}` : '', LOOT_NAME[e.table] || e.table);
     case 'status': return chip('down', sico(e.id, sz + 8), '', STATUSES[e.id].name);
     case 'cure': return chip(e.active ? 'up' : 'flat', sico(e.id, sz + 8), '', `лечит: ${STATUSES[e.id].name.toLowerCase()}`);
     case 'comp': return chip('gold', icon(COMPANIONS[e.id].icon, { size: sz }), '', COMPANIONS[e.id].name);
@@ -563,7 +563,7 @@ function renderCard(force = false) {
   const no = v.kind === 'card' ? `№ ${pad(CARD_NO[v.id] || 0, 3)}` : `${pad(s.hour)}:00`;
   const dn = deckName(v);
   const sub = v.kind === 'card' ? FRAME_NAME[frame] || toneName : '';
-  const kick = `${esc(dn)}${sub && sub !== dn ? ` · ${sub}` : ''}`;
+  const kick = `${esc(dn)}${sub && sub !== dn ? `<span class="sub"> · ${sub}</span>` : ''}`;
   el.innerHTML = `
     <div class="face front">
       <i class="deco d1"></i><i class="deco d2"></i><i class="deco d3"></i>
@@ -576,10 +576,10 @@ function renderCard(force = false) {
     </div>
     <div class="face back"><div class="seal">SURV<br>ME</div></div>`;
   deck.appendChild(el);
-  fitCard(el);
   cardRO?.observe(el);
   el.addEventListener('animationend', (e) => { if (e.animationName === 'flipIn') el.classList.remove('flip-in'); });
   updateCardMeta(v);
+  fitCard(el); // после вариантов: от их высоты зависит высота карты
   attachSwipe(el);
   audio.play('flip');
   world.setLean(0);
@@ -590,26 +590,28 @@ function renderCard(force = false) {
 function fitCard(el = $('.card')) {
   const front = el?.querySelector('.front');
   if (!front) return;
-  let fz = 1;
-  el.style.setProperty('--fz', fz);
-  el.classList.remove('tight');
-  if (front.scrollHeight <= front.clientHeight + 1) return;
-  el.classList.add('tight');
-  while (front.scrollHeight > front.clientHeight + 1 && fz > 0.74) {
-    fz -= 0.04;
-    el.style.setProperty('--fz', fz.toFixed(2));
+  const kick = front.querySelector('.kick');
+  if (kick.scrollWidth > kick.clientWidth) kick.querySelector('.sub')?.remove(); // длинному месту хватит цветной метки
+  el.classList.remove('tight', 'tighter', 'noart');
+  const fits = (fz) => { el.style.setProperty('--fz', fz.toFixed(2)); return front.scrollHeight <= front.clientHeight + 1; };
+  if (fits(1)) return;
+  // ступени: картинка меньше → текст мельче; совсем длинный текст остаётся крупным, но без картинки
+  for (const [cls, from, to] of [['tight', 1, 0.88], ['tighter', 0.88, 0.8], ['noart', 1, 0.56]]) {
+    el.classList.add(cls);
+    for (let fz = from; fz > to - 0.01; fz -= 0.04) if (fits(fz)) return;
   }
 }
 // Варианты не должны отъедать карту: если панели выше бюджета, ужимаем их по ступеням
-// d1 — без подписей у плашек с числом, d2 — мельче плашки и без помощников, d3 — исход провала одной строкой
+// d1 — без подписей у плашек с числом, d2 — мельче плашки и без помощников, d3 — самые компактные плашки.
+// Если и так не влезло, панель становится выше: текст важнее, ничего не обрезаем
 function fitOpts() {
   const h = $('#choices');
   const stage = $('.stage');
   if (!h || !stage) return;
   h.classList.remove('d1', 'd2', 'd3');
   if (h.classList.contains('single')) return;
-  const budget = Math.max(112, Math.round(stage.clientHeight * 0.29));
-  h.style.setProperty('--opts-max', budget + 'px');
+  // панели и пустые занимают min-height: пока текст в неё влезает, мельчить незачем
+  const budget = Math.max(parseFloat(getComputedStyle(h).minHeight) || 0, Math.round(stage.clientHeight * 0.29));
   // высота содержимого: у панелей overflow:hidden, поэтому меряем их scrollHeight, а не контейнера
   const need = () => Math.max(0, ...[...h.children].map((c) => c.scrollHeight));
   for (const d of ['d1', 'd2', 'd3']) {
