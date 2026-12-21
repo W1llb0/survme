@@ -1,453 +1,319 @@
-// Процедурный звук на WebAudio: эмбиент (ветер, огонь, дождь, сверчки), музыка, гул угрозы, эффекты.
-// Всё синтезируется на лету: без файлов, работает офлайн.
-const PENTA = [0, 3, 5, 7, 10]; // минорная пентатоника
+// Звук игры: фоновые петли, музыка, действия. Сами звуки рисует synth.js, здесь — сведение и логика.
+// Работает офлайн, без аудиофайлов. Фон тихий и непрерывный, музыка приходит и уходит, частые звуки — самые тихие.
+import * as synth from './synth.js';
+
 const midi = (n) => 440 * 2 ** ((n - 69) / 12);
+const AMB = 0.4; // фон всегда заметно тише действий
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+
+// Аккорды для перебора: бас, середина, верх. Мелодия — [доля, нота]
+const CH = {
+  Am: { b: 45, m: [52, 57], h: [60, 64] }, F: { b: 41, m: [48, 57], h: [60, 64] }, C: { b: 48, m: [52, 55], h: [60, 64] },
+  G: { b: 43, m: [50, 55], h: [59, 62] }, Dm: { b: 50, m: [57, 60], h: [62, 65] }, Em: { b: 40, m: [47, 52], h: [59, 64] },
+};
+const THEMES = [
+  [['Am', [[0, 64], [2, 60], [3, 59]]], ['F', [[0, 57], [2, 60]]], ['C', [[0, 64], [1.5, 67], [3, 64]]], ['G', [[0, 62], [2, 59]]]],
+  [['Dm', [[0, 65], [2, 62]]], ['Am', [[0, 64], [3, 60]]], ['F', [[0, 60], [2, 57], [3, 59]]], ['Em', [[0, 59]]]],
+  [['F', [[0, 60], [1.5, 64]]], ['C', [[0, 67], [2, 64]]], ['Dm', [[0, 62], [2, 65], [3, 64]]], ['Am', [[0, 60]]]],
+];
+// Вылазка: долгие аккорды и одинокие ноты
+const ROAD = [{ pad: [45, 52, 60], n: [69, 64, 72, 71] }, { pad: [41, 48, 57], n: [64, 69, 67] }, { pad: [38, 45, 53], n: [65, 69, 64] }, { pad: [40, 47, 55], n: [64, 59, 67] }];
 
 class Audio {
   constructor() {
     this.ctx = null;
     this.enabled = true;
     this.music = true;
+    this.ambience = true;
     this.mode = 'camp';
     this.weather = 'clear';
     this.night = false;
     this.threat = 0;
+    this.raw = {}; // отрисованные сэмплы
+    this.buf = {}; // они же как AudioBuffer
+    this.beds = {};
+    this.last = {};
+    this.stinger = 0;
+  }
+
+  // Рисуем звуки заранее, по одному в простое, чтобы первое касание не подвисало
+  prewarm() {
+    const jobs = [...Object.keys(synth.SFX).map((k) => () => this.sfx(k)), ...['fire', 'wind', 'night', 'rain'].map((k) => () => this.bedRaw(k))];
+    const idle = window.requestIdleCallback || ((f) => setTimeout(f, 60));
+    const step = () => { const j = jobs.shift(); if (!j) return; j(); idle(step); };
+    idle(step);
+  }
+
+  bedRaw(k) { return (this.raw[k] ||= synth[k]()); }
+
+  // по 4 варианта на звук: одинаковые щелчки подряд быстро надоедают
+  sfx(k) { return (this.raw['s_' + k] ||= Array.from({ length: 4 }, (_, i) => synth.SFX[k](synth.rngFrom(100 + i * 17)))); }
+
+  toBuffer({ sr, chs }) {
+    const b = this.ctx.createBuffer(chs.length, chs[0].length, sr);
+    chs.forEach((c, i) => b.getChannelData(i).set(c));
+    return b;
   }
 
   unlock() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    if (this.ctx) { if (this.ctx.state !== 'running' && !document.hidden) this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const ctx = (this.ctx = new AC());
-    // общий выход: мягкий компрессор, чтобы громкие эффекты не клиппили
-    const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -16;
-    comp.knee.value = 12;
-    comp.ratio.value = 4;
-    comp.attack.value = 0.004;
-    comp.release.value = 0.25;
-    comp.connect(ctx.destination);
-    this.master = ctx.createGain();
-    this.master.gain.value = this.enabled ? 1 : 0;
-    this.master.connect(comp);
-    // реверберация «пустого города»
-    this.reverb = ctx.createConvolver();
-    this.reverb.buffer = this.makeImpulse(2.6, 2.4);
-    this.revOut = ctx.createGain();
-    this.revOut.gain.value = 0.55;
-    this.reverb.connect(this.revOut).connect(this.master);
-    const bus = (vol, send) => {
-      const g = ctx.createGain();
-      g.gain.value = vol;
-      g.connect(this.master);
-      const s = ctx.createGain();
-      s.gain.value = send;
-      g.connect(s).connect(this.reverb);
-      return g;
-    };
-    this.sfxBus = bus(0.8, 0.22);
-    this.ambBus = bus(0.55, 0.12);
-    this.musicBus = bus(this.music ? 0.3 : 0, 0.5);
-    this.white = this.makeNoise(false);
-    this.brown = this.makeNoise(true);
-    this.startAmbience();
+    const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
+    // только страховка от перегруза: обычный звук его не касается, фон не «дышит»
+    const lim = ctx.createDynamicsCompressor();
+    lim.threshold.value = -7; lim.knee.value = 6; lim.ratio.value = 10; lim.attack.value = 0.003; lim.release.value = 0.2;
+    lim.connect(ctx.destination);
+    this.out = lim;
+    this.master = gain(this.enabled ? 1 : 0, lim);
+    const rev = ctx.createConvolver();
+    rev.normalize = false;
+    rev.buffer = this.toBuffer({ sr: ctx.sampleRate, chs: synth.impulse(ctx.sampleRate) });
+    rev.connect(this.master);
+    const bus = (v, send) => { const g = gain(v, this.master); g.connect(gain(send, rev)); return g; };
+    this.sfxBus = bus(0.9, 0.16);
+    this.farBus = bus(1, 0.9);
+    this.ambBus = gain(this.ambience ? AMB : 0, this.master);
+    this.musicBus = bus(this.music ? 1 : 0, 0.45);
+    // навес над лагерем приглушает погоду
+    this.roof = ctx.createBiquadFilter();
+    this.roof.type = 'lowpass';
+    this.roof.frequency.value = 2200;
+    this.roof.Q.value = 0.4;
+    this.roof.connect(this.ambBus);
     this.startTension();
-    this.startMusic();
+    this.phrase = gain(1, this.musicBus);
+    this.nextBar = ctx.currentTime + 4;
+    this.bar = 0;
+    this.song = null;
+    this.nextFar = ctx.currentTime + 12;
+    this.nextBeat = 0;
+    setInterval(() => this.tick(), 400);
+    // свернули игру — тишина
+    document.addEventListener('visibilitychange', () => { if (document.hidden) ctx.suspend(); else ctx.resume(); });
     this.applyEnv();
   }
 
-  makeNoise(brown) {
-    const ctx = this.ctx;
-    const len = ctx.sampleRate * 3;
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    let last = 0;
-    for (let i = 0; i < len; i++) {
-      const w = Math.random() * 2 - 1;
-      if (brown) { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w;
+  // ---------- фон ----------
+  bed(k, vol, tc = 2.5) {
+    let b = this.beds[k];
+    if (!b) {
+      if (vol <= 0) return;
+      b = this.beds[k] = { g: this.ctx.createGain(), vol };
+      b.g.gain.value = 0;
+      b.g.connect(k === 'rain' || k === 'wind' ? this.roof : this.ambBus);
+      setTimeout(() => { // отрисовка не должна задерживать касание
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.toBuffer(this.bedRaw(k));
+        src.loop = true;
+        src.connect(b.g);
+        src.start(0, Math.random() * src.buffer.duration);
+        b.g.gain.setTargetAtTime(b.vol, this.ctx.currentTime, 2.5);
+        b.on = true;
+      }, 30);
+      return;
     }
-    return buf;
-  }
-
-  makeImpulse(seconds, decay) {
-    const ctx = this.ctx;
-    const len = Math.floor(ctx.sampleRate * seconds);
-    const buf = ctx.createBuffer(2, len, ctx.sampleRate);
-    for (let ch = 0; ch < 2; ch++) {
-      const d = buf.getChannelData(ch);
-      for (let i = 0; i < len; i++) {
-        const t = i / len;
-        // ранние отражения + затухающий хвост, верха гаснут быстрее
-        const early = i < ctx.sampleRate * 0.05 && Math.random() < 0.004 ? 0.8 : 0;
-        d[i] = ((Math.random() * 2 - 1) * (1 - t) ** decay + early) * (ch ? 0.92 : 1);
-      }
-    }
-    return buf;
-  }
-
-  // ---------- кирпичики ----------
-  noiseBurst({ t = 0, dur = 0.1, type = 'bandpass', freq = 1000, q = 1, vol = 0.2, attack = 0.003, sweep = 0, brown = false, pan = 0, bus } = {}) {
-    if (!this.ctx) return;
-    const ctx = this.ctx;
-    const at = ctx.currentTime + t;
-    const src = ctx.createBufferSource();
-    src.buffer = brown ? this.brown : this.white;
-    const f = ctx.createBiquadFilter();
-    f.type = type;
-    f.frequency.setValueAtTime(freq, at);
-    if (sweep) f.frequency.exponentialRampToValueAtTime(Math.max(40, freq * sweep), at + dur);
-    f.Q.value = q;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0, at);
-    g.gain.linearRampToValueAtTime(vol, at + attack);
-    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-    let out = src.connect(f).connect(g);
-    if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; out = out.connect(p); }
-    out.connect(bus || this.sfxBus);
-    src.start(at, Math.random() * 2, dur + 0.05);
-  }
-
-  tone(freq, dur, { type = 'sine', vol = 0.2, slide = 0, when = 0, attack = 0.008, bus } = {}) {
-    if (!this.ctx) return;
-    const ctx = this.ctx;
-    const t = ctx.currentTime + when;
-    const o = ctx.createOscillator();
-    o.type = type;
-    o.frequency.setValueAtTime(freq, t);
-    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq * slide), t + dur);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(vol, t + attack);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(bus || this.sfxBus);
-    o.start(t);
-    o.stop(t + dur + 0.05);
-  }
-
-  // щипок струны: пила через закрывающийся фильтр — звучит как далёкая гитара
-  pluck(freq, { vol = 0.12, when = 0, dur = 1.6, bright = 3200, bus } = {}) {
-    if (!this.ctx) return;
-    const ctx = this.ctx;
-    const t = ctx.currentTime + when;
-    const o = ctx.createOscillator();
-    o.type = 'sawtooth';
-    o.frequency.value = freq;
-    const o2 = ctx.createOscillator();
-    o2.type = 'triangle';
-    o2.frequency.value = freq * 1.003;
-    const f = ctx.createBiquadFilter();
-    f.type = 'lowpass';
-    f.Q.value = 1.5;
-    f.frequency.setValueAtTime(bright, t);
-    f.frequency.exponentialRampToValueAtTime(Math.max(120, freq * 1.2), t + dur * 0.5);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(vol, t + 0.004);
-    g.gain.exponentialRampToValueAtTime(vol * 0.3, t + 0.18);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(f);
-    o2.connect(f);
-    f.connect(g).connect(bus || this.sfxBus);
-    o.start(t); o2.start(t);
-    o.stop(t + dur + 0.05); o2.stop(t + dur + 0.05);
-  }
-
-  // металлический «дзынь»: негармоничные обертоны
-  clink(base, { vol = 0.08, when = 0, dur = 0.35 } = {}) {
-    [1, 1.51, 2.23, 2.97].forEach((k, i) => this.tone(base * k, dur * (1 - i * 0.18), { vol: vol / (1 + i * 0.7), when, attack: 0.002 }));
-  }
-
-  thump(freq = 110, { vol = 0.35, when = 0, dur = 0.22 } = {}) {
-    this.tone(freq, dur, { vol, slide: 0.45, when, attack: 0.003 });
-    this.noiseBurst({ t: when, dur: dur * 0.6, type: 'lowpass', freq: 500, vol: vol * 0.5, brown: true });
-  }
-
-  bell(freq, vol = 0.08, when = 0) {
-    if (!this.ctx) return;
-    [1, 2.01, 3.03].forEach((k, i) => this.tone(freq * k, 2.6 - i * 0.7, { vol: vol / (1 + i * 1.5), when, attack: 0.004, bus: this.musicBus }));
-  }
-
-  // ---------- эмбиент ----------
-  loop(buf, type, freq, gain, q = 0.7) {
-    const ctx = this.ctx;
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    src.loop = true;
-    const f = ctx.createBiquadFilter();
-    f.type = type;
-    f.frequency.value = freq;
-    f.Q.value = q;
-    const g = ctx.createGain();
-    g.gain.value = gain;
-    src.connect(f).connect(g).connect(this.ambBus);
-    src.start(0, Math.random() * 2);
-    return { src, f, g };
-  }
-
-  lfo(target, rate, depth) {
-    const o = this.ctx.createOscillator();
-    o.frequency.value = rate;
-    const g = this.ctx.createGain();
-    g.gain.value = depth;
-    o.connect(g).connect(target);
-    o.start();
-  }
-
-  startAmbience() {
-    // ветер: два слоя с разными порывами
-    this.wind = this.loop(this.brown, 'bandpass', 380, 0.3, 0.6);
-    this.lfo(this.wind.f.frequency, 0.06, 220);
-    this.wind2 = this.loop(this.white, 'bandpass', 900, 0.04, 2.5);
-    this.lfo(this.wind2.f.frequency, 0.11, 500);
-    this.lfo(this.wind2.g.gain, 0.09, 0.03);
-    // дождь: шелест + капли
-    this.rain = this.loop(this.white, 'highpass', 2400, 0);
-    this.rainLow = this.loop(this.brown, 'lowpass', 700, 0);
-    // костёр: низкое гудение пламени + треск
-    this.fireBed = this.loop(this.brown, 'lowpass', 220, 0);
-    this.fireGain = this.ctx.createGain();
-    this.fireGain.gain.value = 0;
-    this.fireGain.connect(this.ambBus);
-    const tick = () => {
-      if (!this.ctx) return;
-      if (this.enabled) {
-        if (this.mode === 'camp') {
-          const n = 1 + Math.floor(Math.random() * 3);
-          for (let i = 0; i < n; i++) this.noiseBurst({ t: Math.random() * 0.15, dur: 0.03 + Math.random() * 0.04, freq: 1500 + Math.random() * 3500, q: 3, vol: 0.05 + Math.random() * 0.12, bus: this.fireGain, pan: Math.random() * 0.4 - 0.2 });
-          if (Math.random() < 0.04) this.noiseBurst({ dur: 0.12, freq: 700, q: 1, vol: 0.18, bus: this.fireGain }); // полено осело
-        }
-        const wet = this.weather === 'rain' || this.weather === 'storm';
-        if (wet && Math.random() < 0.7) this.noiseBurst({ t: Math.random() * 0.2, dur: 0.02, freq: 2500 + Math.random() * 3000, q: 8, vol: 0.06, pan: Math.random() * 1.6 - 0.8, bus: this.ambBus });
-        if (this.night && this.mode === 'camp' && !wet && this.weather !== 'snow' && Math.random() < 0.18) this.cricket();
-        if (this.weather === 'storm' && Math.random() < 0.012) this.thunder();
-      }
-      setTimeout(tick, 110 + Math.random() * 420);
-    };
-    tick();
-  }
-
-  cricket() {
-    const pan = Math.random() * 1.4 - 0.7;
-    const f = 4200 + Math.random() * 600;
-    const n = 2 + Math.floor(Math.random() * 3);
-    for (let i = 0; i < n; i++) {
-      if (!this.ctx) return;
-      const ctx = this.ctx;
-      const t = ctx.currentTime + i * 0.07;
-      const o = ctx.createOscillator();
-      o.frequency.value = f;
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(0.012, t + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
-      let out = o.connect(g);
-      if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; out = out.connect(p); }
-      out.connect(this.ambBus);
-      o.start(t);
-      o.stop(t + 0.06);
-    }
-  }
-
-  thunder() {
-    this.noiseBurst({ dur: 3.2, type: 'lowpass', freq: 260, vol: 0.5, attack: 0.25, brown: true, bus: this.ambBus });
-    this.noiseBurst({ t: 0.05, dur: 1.2, type: 'lowpass', freq: 900, vol: 0.18, attack: 0.02, sweep: 0.3, bus: this.ambBus });
-  }
-
-  // ---------- гул угрозы на вылазке ----------
-  startTension() {
-    const ctx = this.ctx;
-    this.tension = ctx.createGain();
-    this.tension.gain.value = 0;
-    this.tensionF = ctx.createBiquadFilter();
-    this.tensionF.type = 'lowpass';
-    this.tensionF.frequency.value = 140;
-    this.tensionF.Q.value = 4;
-    this.tensionF.connect(this.tension).connect(this.ambBus);
-    [55, 55.6, 82.4].forEach((f, i) => {
-      const o = ctx.createOscillator();
-      o.type = i === 2 ? 'triangle' : 'sawtooth';
-      o.frequency.value = f;
-      const g = ctx.createGain();
-      g.gain.value = i === 2 ? 0.25 : 0.5;
-      o.connect(g).connect(this.tensionF);
-      o.start();
-    });
-    // медленная пульсация, ускоряется с угрозой
-    this.tPulse = ctx.createOscillator();
-    this.tPulse.frequency.value = 0.25;
-    this.tPulseG = ctx.createGain();
-    this.tPulseG.gain.value = 60;
-    this.tPulse.connect(this.tPulseG).connect(this.tensionF.frequency);
-    this.tPulse.start();
-  }
-
-  setThreat(t) {
-    this.threat = t;
-    this.applyEnv();
-  }
-
-  // ---------- музыка ----------
-  startMusic() {
-    const ctx = this.ctx;
-    const camp = [[45, 52, 57], [43, 50, 55], [41, 48, 53], [40, 47, 52]]; // Am · G · F · E
-    const sortie = [[45, 48, 52], [44, 48, 51], [41, 45, 48], [40, 44, 47]];
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 600;
-    filter.Q.value = 0.5;
-    this.lfo(filter.frequency, 0.04, 220);
-    filter.connect(this.musicBus);
-    this.voices = [];
-    for (let i = 0; i < 3; i++) {
-      const g = ctx.createGain();
-      g.gain.value = 0;
-      g.connect(filter);
-      const o1 = ctx.createOscillator();
-      const o2 = ctx.createOscillator();
-      o1.type = 'triangle';
-      o2.type = 'sine';
-      o2.detune.value = 5;
-      const g2 = ctx.createGain();
-      g2.gain.value = 0.4;
-      o1.connect(g);
-      o2.connect(g2).connect(g);
-      o1.start();
-      o2.start();
-      this.voices.push({ o1, o2, g });
-    }
-    let idx = 0;
-    const next = () => {
-      if (!this.ctx) return;
-      const t = ctx.currentTime;
-      const prog = this.mode === 'sortie' ? sortie : camp;
-      const ch = prog[idx % prog.length];
-      idx++;
-      this.voices.forEach((v, i) => {
-        const f = midi(ch[i]);
-        v.o1.frequency.setTargetAtTime(f, t, 1.4);
-        v.o2.frequency.setTargetAtTime(f * 2, t, 1.4);
-        v.g.gain.setTargetAtTime(0.13 - i * 0.025, t, 2.2);
-      });
-      // редкие щипки струн поверх аккорда — как гитара у костра
-      if (this.music && this.enabled) {
-        const root = ch[0] + 12;
-        const notes = this.mode === 'sortie' ? 2 : 3 + Math.floor(Math.random() * 3);
-        for (let k = 0; k < notes; k++) {
-          if (Math.random() < 0.25) continue;
-          const n = root + PENTA[Math.floor(Math.random() * PENTA.length)] + (Math.random() < 0.3 ? 12 : 0);
-          this.pluck(midi(n), { vol: 0.07, when: 1.2 + k * (0.9 + Math.random() * 0.8), dur: 2.4, bright: 1800, bus: this.musicBus });
-        }
-      }
-      setTimeout(next, 9600);
-    };
-    next();
-  }
-
-  // ---------- эффекты ----------
-  whoosh(dir = 1) {
-    if (!this.ctx || !this.enabled) return;
-    // взмах карты: шорох бумаги + воздух
-    this.noiseBurst({ dur: 0.3, freq: dir > 0 ? 600 : 1500, sweep: dir > 0 ? 3.2 : 0.3, q: 1.1, vol: 0.4, attack: 0.05, pan: dir * 0.5 });
-    this.noiseBurst({ t: 0.02, dur: 0.12, type: 'highpass', freq: 3500, vol: 0.06, pan: dir * 0.3 });
-  }
-
-  play(name) {
-    if (!this.ctx || !this.enabled) return;
-    switch (name) {
-      case 'tap': // деревянный щелчок вместо писка
-        this.noiseBurst({ dur: 0.03, freq: 2400, q: 4, vol: 0.16 });
-        this.tone(260, 0.04, { vol: 0.06, slide: 0.7, attack: 0.002 });
-        break;
-      case 'edge': this.noiseBurst({ dur: 0.02, freq: 3200, q: 6, vol: 0.09 }); break;
-      case 'flip': // карта ложится на стол
-        [0, 0.03, 0.07].forEach((t, i) => this.noiseBurst({ t, dur: 0.06 + i * 0.02, type: 'highpass', freq: 1800 + i * 700, vol: 0.12 - i * 0.03 }));
-        this.thump(140, { vol: 0.12, when: 0.09, dur: 0.1 });
-        break;
-      case 'good': [57, 60, 64, 69].forEach((n, i) => this.pluck(midi(n + 12), { vol: 0.09, when: i * 0.07, dur: 1.4 })); break;
-      case 'bad':
-        this.thump(90, { vol: 0.5, dur: 0.45 });
-        this.pluck(midi(40), { vol: 0.1, dur: 1.2, bright: 900 });
-        this.pluck(midi(46), { vol: 0.07, dur: 1.2, bright: 900, when: 0.02 });
-        break;
-      case 'item':
-        this.noiseBurst({ dur: 0.08, type: 'highpass', freq: 2500, vol: 0.08 });
-        this.clink(1700, { vol: 0.07, when: 0.03, dur: 0.3 });
-        break;
-      case 'use':
-        [0, 0.07, 0.15].forEach((t) => this.noiseBurst({ t, dur: 0.07, type: 'highpass', freq: 1400 + Math.random() * 800, vol: 0.09 }));
-        this.tone(330, 0.25, { vol: 0.07, slide: 1.5, when: 0.18 });
-        break;
-      case 'craft':
-        [0, 0.16, 0.32].forEach((w) => { this.noiseBurst({ t: w, dur: 0.05, freq: 3000, q: 2, vol: 0.3 }); this.clink(900 + Math.random() * 200, { vol: 0.06, when: w, dur: 0.22 }); this.thump(160, { vol: 0.12, when: w, dur: 0.08 }); });
-        this.pluck(midi(76), { vol: 0.06, when: 0.55, dur: 1.2 });
-        break;
-      case 'build':
-        [0, 0.2, 0.4, 0.62].forEach((w, i) => { this.thump(120 - i * 8, { vol: 0.3, when: w, dur: 0.2 }); this.noiseBurst({ t: w, dur: 0.06, freq: 1800, q: 1.5, vol: 0.18 }); });
-        this.noiseBurst({ t: 0.9, dur: 0.5, freq: 500, sweep: 1.8, q: 8, vol: 0.05 }); // скрип досок
-        [57, 61, 64].forEach((n, i) => this.pluck(midi(n + 12), { vol: 0.08, when: 1.1 + i * 0.09, dur: 1.8 }));
-        break;
-      case 'heart': // приглушённый стук
-        this.tone(58, 0.16, { vol: 0.45, slide: 0.65, attack: 0.004 });
-        this.tone(52, 0.2, { vol: 0.32, slide: 0.65, when: 0.21, attack: 0.004 });
-        break;
-      case 'day': [64, 67, 72, 76].forEach((n, i) => this.bell(midi(n), 0.05, i * 0.16)); break;
-      case 'death':
-        this.thump(70, { vol: 0.5, dur: 0.9 });
-        this.tone(110, 3.5, { vol: 0.16, slide: 0.5, attack: 0.4 });
-        this.tone(116.5, 3.5, { vol: 0.1, slide: 0.5, attack: 0.4 });
-        [52, 51, 47, 45].forEach((n, i) => this.pluck(midi(n), { vol: 0.08, when: 0.5 + i * 0.6, dur: 2.6, bright: 1200 }));
-        break;
-      case 'win': [57, 60, 64, 67, 69, 72].forEach((n, i) => this.pluck(midi(n + 12), { vol: 0.09, when: i * 0.14, dur: 2.2 })); this.bell(midi(81), 0.06, 0.9); break;
-      case 'depart': // шаги по гравию
-        for (let i = 0; i < 6; i++) {
-          const w = i * 0.34;
-          const v = 0.2 * (1 - i * 0.13);
-          this.noiseBurst({ t: w, dur: 0.09, type: 'lowpass', freq: 900, vol: v, pan: i % 2 ? 0.2 : -0.2 });
-          this.noiseBurst({ t: w + 0.01, dur: 0.06, freq: 2600, q: 2, vol: v * 0.4, pan: i % 2 ? 0.2 : -0.2 });
-        }
-        break;
-      case 'threat': // угроза перешла в новую ступень
-        this.thump(55, { vol: 0.45, dur: 0.6 });
-        this.tone(220, 0.9, { type: 'sawtooth', vol: 0.03, slide: 0.94, attack: 0.05 });
-        this.tone(233, 0.9, { type: 'sawtooth', vol: 0.03, slide: 0.94, attack: 0.05 });
-        break;
-      case 'calm': this.noiseBurst({ dur: 0.6, freq: 800, sweep: 0.5, vol: 0.08, attack: 0.1 }); break;
-    }
+    if (b.vol === vol) return;
+    b.vol = vol;
+    if (b.on) b.g.gain.setTargetAtTime(vol, this.ctx.currentTime, tc);
   }
 
   setEnv({ mode, weather, night }) {
-    if (mode) this.mode = mode;
+    if (mode && mode !== this.mode) { this.mode = mode; this.cutMusic(); }
     if (weather) this.weather = weather;
     if (night !== undefined) this.night = night;
     this.applyEnv();
   }
 
+  setThreat(t) {
+    if (t === this.threat) return;
+    this.threat = t;
+    this.applyEnv();
+  }
+
   applyEnv() {
-    if (!this.ctx || !this.tension) return;
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, w = this.weather, out = this.mode === 'sortie';
+    const wet = w === 'rain' ? 0.62 : w === 'storm' ? 0.8 : 0;
+    const air = { clear: 0.2, rain: 0.16, fog: 0.12, snow: 0.42, storm: 0.6, ash: 0.62 }[w] ?? 0.2;
+    this.bed('rain', wet);
+    this.bed('wind', air * (out ? 1.35 : 1));
+    this.bed('fire', out ? 0 : 0.8, 1.2);
+    this.bed('night', this.night && !wet && w !== 'snow' && w !== 'ash' ? 0.6 : 0);
+    this.roof.frequency.setTargetAtTime(out ? 6500 : 2200, t, 1);
+    const k = out ? Math.max(0, Math.min(1, (this.threat - 25) / 75)) : 0;
+    this.tension.gain.setTargetAtTime(0.09 * k, t, 2);
+  }
+
+  // Угроза: низкая тёплая квинта, которая медленно дышит. Ближе к засаде — тихое сердце (см. tick)
+  startTension() {
+    const ctx = this.ctx;
+    this.tension = ctx.createGain();
+    this.tension.gain.value = 0;
+    this.tension.connect(this.ambBus);
+    [[55, 0.8, 0.07], [110, 0.6, 0.11], [110.4, 0.4, 0.05], [164.8, 0.3, 0.083]].forEach(([f, a, rate]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(), l = ctx.createOscillator(), lg = ctx.createGain();
+      o.frequency.value = f; g.gain.value = a * 0.6; l.frequency.value = rate; lg.gain.value = a * 0.4;
+      l.connect(lg).connect(g.gain);
+      o.connect(g).connect(this.tension);
+      o.start(); l.start();
+    });
+  }
+
+  // ---------- проигрывание ----------
+  shot(raw, { vol = 1, when = 0, rate = 1, pan = 0, bus, key } = {}) {
+    const ctx = this.ctx, src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = key ? (this.buf[key] ||= this.toBuffer(raw)) : this.toBuffer(raw);
+    src.playbackRate.value = rate;
+    g.gain.value = vol;
+    let node = src.connect(g);
+    if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; node = node.connect(p); }
+    node.connect(bus || this.sfxBus);
+    src.start(Math.max(ctx.currentTime, when));
+  }
+
+  hit(k, { vol = 1, delay = 0, pan = 0, bus } = {}) {
+    const i = Math.floor(Math.random() * 4);
+    this.shot(this.sfx(k)[i], { key: `${k}${i}`, vol: vol * (0.88 + Math.random() * 0.2), rate: 0.97 + Math.random() * 0.06, when: this.ctx.currentTime + delay, pan, bus });
+  }
+
+  note(inst, n, { vol = 0.16, at = this.ctx.currentTime, pan = 0, bus } = {}) {
+    const key = inst + n;
+    this.shot((this.raw[key] ||= synth[inst](midi(n))), { key, vol, when: at, pan, bus });
+  }
+
+  // ---------- музыка ----------
+  cutMusic() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, old = this.phrase;
+    old.gain.setTargetAtTime(0, t, 0.7);
+    setTimeout(() => old.disconnect(), 6000);
+    this.phrase = this.ctx.createGain();
+    this.phrase.connect(this.musicBus);
+    this.song = null;
+    this.bar = 0;
+    this.nextBar = t + 5;
+  }
+
+  tick() {
+    const ctx = this.ctx;
+    if (ctx.state !== 'running' || !this.enabled) return;
+    const t = ctx.currentTime;
+    if (this.nextBar < t + 0.6) {
+      if (this.nextBar < t) this.nextBar = t + 0.1;
+      this.nextBar += this.music ? (this.mode === 'sortie' ? this.roadBar(this.nextBar) : this.campBar(this.nextBar)) : 4;
+    }
+    // редкие звуки вдалеке
+    if (this.nextFar < t) {
+      this.nextFar = t + 25 + Math.random() * 40;
+      if (this.ambience) {
+        if (this.weather === 'storm') { this.nextFar = t + 18 + Math.random() * 25; this.shot(synth.thunder(Math.random() * 1e6), { vol: 0.5 + Math.random() * 0.3, bus: this.ambBus }); }
+        else if (this.night && this.weather !== 'rain') this.hit('owl', { vol: 0.3, pan: pick([-0.7, 0.6]), bus: this.farBus });
+      }
+    }
+    if (this.mode === 'sortie' && this.threat >= 75 && this.nextBeat < t) {
+      const k = (this.threat - 75) / 25;
+      this.nextBeat = t + 2.1 - k * 0.8;
+      this.hit('heart', { vol: 0.3 + k * 0.25 });
+      this.last.heart = t;
+    }
+  }
+
+  // Перебор у костра: тема, повтор другой темы, последний аккорд — и долгая тишина под огонь
+  campBar(at) {
+    const beat = this.night ? 1.02 : 0.92;
+    if (!this.song) this.song = [...pick(THEMES), ...pick(THEMES)];
+    const human = () => Math.random() * 0.018;
+    const g = (n, b, vol) => this.note('guitar', n, { vol: vol * (0.85 + Math.random() * 0.25), at: at + b * beat + human(), pan: (n - 56) / 60, bus: this.phrase });
+    if (this.bar >= this.song.length) {
+      [45, 52, 57, 60, 64].forEach((n, i) => g(n, i * 0.09, 0.13));
+      this.song = null;
+      this.bar = 0;
+      return 28 + Math.random() * 30;
+    }
+    const [name, tune] = this.song[this.bar++];
+    const c = CH[name];
+    g(c.b, 0, 0.17);
+    [[0.5, c.m[0]], [1, c.m[1]], [1.5, c.h[0]], [2, c.m[0]], [2.5, c.m[1]], [3, c.h[0]], [3.5, c.m[1]]].forEach(([b, n]) => {
+      if (!tune.some(([x]) => x === b) && Math.random() < 0.72) g(n, b, 0.075);
+    });
+    tune.forEach(([b, n]) => g(n, b, 0.18));
+    return 4 * beat;
+  }
+
+  roadBar(at) {
+    const c = ROAD[this.bar++ % ROAD.length], ctx = this.ctx, len = 13;
+    c.pad.forEach((n, i) => {
+      for (const det of [-3, 3]) {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.value = midi(n); o.detune.value = det;
+        g.gain.setValueAtTime(0, at);
+        g.gain.linearRampToValueAtTime(0.018 - i * 0.003, at + 5);
+        g.gain.setValueAtTime(0.018 - i * 0.003, at + len - 2);
+        g.gain.linearRampToValueAtTime(0, at + len + 4);
+        o.connect(g).connect(this.phrase);
+        o.start(at); o.stop(at + len + 4.1);
+      }
+    });
+    // чем выше угроза, тем меньше нот: музыка затихает и слышно дорогу
+    const count = this.threat >= 60 ? 1 : 2 + (Math.random() < 0.4 ? 1 : 0);
+    for (let k = 0; k < count; k++) this.note('felt', c.n[k % c.n.length], { vol: 0.1, at: at + 2 + k * 3.4 + Math.random() * 0.7, pan: Math.random() * 0.5 - 0.25, bus: this.phrase });
+    return len;
+  }
+
+  // ---------- действия ----------
+  whoosh(dir = 1) {
+    if (this.ctx && this.enabled) this.hit('slide', { vol: 0.6, pan: dir * 0.35 });
+  }
+
+  play(name) {
+    if (!this.ctx || !this.enabled) return;
     const t = this.ctx.currentTime;
-    const wet = this.weather === 'rain' || this.weather === 'storm';
-    const windy = this.weather === 'ash' || this.weather === 'storm' || this.weather === 'snow';
-    const sortie = this.mode === 'sortie';
-    this.rain.g.gain.setTargetAtTime(wet ? 0.16 : 0, t, 1.5);
-    this.rainLow.g.gain.setTargetAtTime(wet ? 0.12 : 0, t, 1.5);
-    this.wind.g.gain.setTargetAtTime(windy ? 0.55 : sortie ? 0.38 : 0.26, t, 1.5);
-    this.fireGain.gain.setTargetAtTime(sortie ? 0 : 0.55, t, 0.8);
-    this.fireBed.g.gain.setTargetAtTime(sortie ? 0 : 0.22, t, 0.8);
-    // гул нарастает вместе с угрозой
-    const k = sortie ? Math.min(1, this.threat / 100) : 0;
-    this.tension.gain.setTargetAtTime(sortie ? 0.03 + k * k * 0.3 : 0, t, 1.2);
-    this.tensionF.frequency.setTargetAtTime(110 + k * 260, t, 1.2);
-    this.tPulse.frequency.setTargetAtTime(0.2 + k * 1.4, t, 1.2);
+    if (t - (this.last[name] ?? -9) < 0.07) return;
+    if (name === 'heart' && t - (this.last.heart ?? -9) < 1) return;
+    this.last[name] = t;
+    // музыкальные акценты не накладываются друг на друга
+    const strum = (inst, notes, gap, vol, delay = 0) => {
+      if (t < this.stinger) return;
+      this.stinger = t + 0.6;
+      notes.forEach((n, i) => this.note(inst, n, { vol, at: t + delay + i * gap, pan: i * 0.08 - 0.15, bus: this.sfxBus }));
+    };
+    switch (name) {
+      case 'good': strum('guitar', [60, 64, 67], 0.1, 0.24); break;
+      case 'bad': this.hit('thud', { vol: 0.7 }); strum('guitar', [52, 45], 0.17, 0.26, 0.05); break;
+      case 'day': strum('guitar', [48, 55, 60, 64, 67], 0.075, 0.2, 0.1); break;
+      case 'win': strum('guitar', [48, 55, 60, 64, 67, 72], 0.2, 0.24); break;
+      case 'death': this.cutMusic(); this.nextBar = t + 14; this.hit('thud', { vol: 0.8 }); strum('felt', [69, 64, 60, 57, 45], 0.95, 0.2, 0.7); break;
+      case 'threat': strum('felt', [45, 52, 53], 0.22, 0.24); break;
+      case 'calm': strum('felt', [57, 64], 0.2, 0.14); break;
+      case 'item': this.hit('item', { delay: t < this.stinger ? 0.35 : 0.02 }); break;
+      case 'flip': this.hit('flip', { delay: 0.05, vol: 0.65 }); break;
+      case 'tap': this.hit('tap', { vol: 0.65 }); break;
+      case 'build': this.hit('build', { vol: 0.8 }); break;
+      case 'craft': this.hit('craft', { vol: 0.8 }); break;
+      case 'use': this.hit('cloth'); break;
+      case 'depart': for (let i = 0; i < 6; i++) this.hit('step', { delay: 0.1 + i * 0.46 + Math.random() * 0.03, vol: 1 - i * 0.14, pan: i % 2 ? 0.15 : -0.15 }); break;
+      case 'heart': this.hit('heart', { vol: 0.6 }); break;
+      default: if (synth.SFX[name]) this.hit(name);
+    }
   }
 
   setEnabled(on) {
     this.enabled = on;
-    if (this.master) this.master.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.2);
+    if (this.master) this.master.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.15);
   }
 
   setMusic(on) {
     this.music = on;
-    if (this.musicBus) this.musicBus.gain.setTargetAtTime(on ? 0.3 : 0, this.ctx.currentTime, 0.5);
+    if (!this.ctx) return;
+    this.musicBus.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.4);
+    if (on) this.cutMusic();
+  }
+
+  setAmbience(on) {
+    this.ambience = on;
+    if (this.ambBus) this.ambBus.gain.setTargetAtTime(on ? AMB : 0, this.ctx.currentTime, 0.4);
   }
 }
 

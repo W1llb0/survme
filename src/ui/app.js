@@ -64,12 +64,17 @@ export function initApp(w) {
   const m = getMeta();
   audio.enabled = m.settings.sound;
   audio.music = m.settings.music;
+  audio.ambience = m.settings.ambience;
+  audio.prewarm();
   game.on('update', onUpdate);
   window.addEventListener('keydown', onKey);
   document.addEventListener('pointerdown', () => audio.unlock(), { passive: true });
+  // при низком здоровье сердце стучит восемь раз, потом лишь изредка напоминает о себе
+  let beats = 0;
   setInterval(() => {
-    if (game.s && !game.s.over && $('.screen.game') && game.s.stats.health < 25) { audio.play('heart'); if (getMeta().settings.haptics) haptic([30, 120, 20]); }
-  }, 1300);
+    if (!game.s || game.s.over || !$('.screen.game') || game.s.stats.health >= 25) { beats = 0; return; }
+    if (beats++ < 8 || beats % 6 === 0) { audio.play('heart'); if (getMeta().settings.haptics) haptic([30, 120, 20]); }
+  }, 1600);
   showMenu();
 }
 
@@ -853,7 +858,7 @@ function processLog(log, { skipItems = false, used } = {}) {
   }
   if (damage >= 5) { flash('bad'); world.hit(Math.min(1.2, damage / 20)); if (getMeta().settings.haptics) haptic([20, 40, 30]); }
   else if (heal >= 10) flash('good');
-  if (used) audio.play('use');
+  if (used) audio.play({ food: 'eat', water: 'drink' }[ITEMS[used].cat] || 'use');
   let itemSound = false;
   for (const e of log) {
     if (e.t === 'item' && !e.quiet && !skipItems) { toast(`${e.n > 0 ? '+' : '−'}${Math.abs(e.n)} ${ITEMS[e.id].name}${e.raid ? ' · украдено' : ''}`, iico(e.id, 26), e.n > 0 ? 'good' : 'bad'); if (e.n > 0) itemSound = true; }
@@ -1335,7 +1340,7 @@ function openGameMenu() {
       const st = getMeta().settings;
       const s = game.s;
       const sw = (k, ic, name) => `<div class="setting" data-set="${k}">${icon(ic, { size: 17 })}<span class="nm">${name}</span><div class="switch ${st[k] ? 'on' : ''}"></div></div>`;
-      body.innerHTML = `<div class="sec">Звук и отклик</div>` + sw('sound', 'Volume2', 'Звук') + sw('music', 'Music', 'Музыка') + sw('haptics', 'Vibrate', 'Вибрация') +
+      body.innerHTML = `<div class="sec">Звук и отклик</div>` + sw('sound', 'Volume2', 'Звук') + sw('music', 'Music', 'Музыка') + sw('ambience', 'CloudRain', 'Дождь, ветер, костёр') + sw('haptics', 'Vibrate', 'Вибрация') +
         `<div class="sec">Этот забег</div>
         <div class="runstats">
           <div><b>${s.stats_.cards}</b><span>${plural(s.stats_.cards, 'событие', 'события', 'событий')}</span></div>
@@ -1353,6 +1358,7 @@ function openGameMenu() {
         saveMeta();
         if (k === 'sound') audio.setEnabled(m.settings.sound);
         if (k === 'music') audio.setMusic(m.settings.music);
+        if (k === 'ambience') audio.setAmbience(m.settings.ambience);
         if (k === 'haptics' && m.settings.haptics) haptic(20);
         audio.play('tap');
         refreshSheet();

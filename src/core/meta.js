@@ -40,7 +40,7 @@ const defaults = () => ({
   history: [],
   daily: {},
   tutorial: false,
-  settings: { sound: true, music: true, haptics: true, quality: 'auto' },
+  settings: { sound: true, music: true, ambience: true, haptics: true, quality: 'auto' },
 });
 
 let meta = null;

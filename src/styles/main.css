@@ -810,3 +810,4 @@ body.threat-high #fx-threat { animation: threatPulse 2.2s ease-in-out infinite; 
 .locinfo .note.wx { margin-top: 10px; }
 .def-row span::first-letter { text-transform: uppercase; }
 .def-row.base b { color: var(--dust); }
+.runstats { display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }

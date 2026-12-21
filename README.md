@@ -22,6 +22,7 @@ npm install
 npm run dev        # dev-сервер
 npm run validate   # проверка контента карт
 node scripts/sim.mjs 300   # симуляция забегов (баланс и ошибки движка)
+node scripts/sound-check.mjs wav   # измерить звуки и сохранить их в папку wav
 npm run build
 ```
 Формат карт описан в [docs/CONTENT.md](docs/CONTENT.md). Деплой на GitHub Pages идёт через GitHub Actions при пуше в `main`.
