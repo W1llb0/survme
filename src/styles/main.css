@@ -687,9 +687,6 @@ body.threat-high #fx-threat { animation: threatPulse 2.2s ease-in-out infinite; 
 .opt .ef em { max-width: 90px; }
 .opt-sp { display: inline-flex; align-items: center; gap: 4px; margin-top: -2px; font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); }
 
-/* лампа рассудка: пламя слабеет вместе с показателем */
-.glyph .flame { transform-box: fill-box; transform-origin: 50% 100%; transform: scale(calc(0.35 + var(--lvl) * 0.75)); opacity: calc(0.35 + var(--lvl)); animation: flick 1.4s ease-in-out infinite alternate; transition: transform 0.8s var(--ease); }
-@keyframes flick { 50% { filter: brightness(1.25); } 100% { filter: brightness(0.9); } }
 .glyph .g-det { filter: drop-shadow(0 0 0.6px rgba(255, 240, 220, 0.25)); }
 .sicon { flex: none; }
 .filters button .iart { margin: -4px 0 -4px -3px; }
@@ -811,3 +808,18 @@ body.threat-high #fx-threat { animation: threatPulse 2.2s ease-in-out infinite; 
 .def-row span::first-letter { text-transform: uppercase; }
 .def-row.base b { color: var(--dust); }
 .runstats { display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
+
+/* громкость: шкала с делениями, как на приёмнике */
+.setting .mute { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -6px -6px -6px -12px; color: inherit; background: none; border: 0; }
+.setting.vol { padding: 10px 4px; }
+.setting { gap: 10px; }
+.setting.vol .nm { flex: 0 0 96px; }
+.setting.vol.off .nm, .setting.vol.off .mute, .setting.vol.off output { color: var(--ash); }
+.setting output { flex: 0 0 30px; text-align: right; font-family: var(--mono); font-size: 15px; font-variant-numeric: tabular-nums; }
+.setting input[type=range] { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 44px; margin: -6px 0; background: none; cursor: pointer; touch-action: pan-y; }
+.setting input[type=range]::-webkit-slider-runnable-track { height: 10px; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), var(--soot) calc(10% - 2px) 10%), linear-gradient(90deg, var(--ember) var(--v), var(--soot-2) var(--v)); }
+.setting input[type=range]::-moz-range-track { height: 10px; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), var(--soot) calc(10% - 2px) 10%), linear-gradient(90deg, var(--ember) var(--v), var(--soot-2) var(--v)); }
+.setting input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 28px; margin-top: -9px; background: var(--bone, #e9dfc9); border: 0; border-radius: 0; box-shadow: 0 0 0 3px var(--soot); }
+.setting input[type=range]::-moz-range-thumb { width: 14px; height: 28px; background: var(--bone, #e9dfc9); border: 0; border-radius: 0; box-shadow: 0 0 0 3px var(--soot); }
+.setting input[type=range]:focus-visible { outline: none; }
+.setting input[type=range]:focus-visible::-webkit-slider-thumb { background: var(--ember); }

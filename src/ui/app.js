@@ -18,6 +18,8 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const pad = (n, k = 2) => String(n).padStart(k, '0');
 const STAT_KEYS = ['health', 'food', 'water', 'sanity'];
+const VOLUMES = [['volMaster', 'master', 'Volume2', 'Общая'], ['volMusic', 'music', 'Music', 'Музыка'], ['volSfx', 'sfx', 'Hand', 'Эффекты'], ['volAmb', 'amb', 'CloudRain', 'Окружение']];
+const lastVol = {}; // куда вернуть ползунок после выключения иконкой
 const STAT_C = { health: 'var(--health)', food: 'var(--food)', water: 'var(--water)', sanity: 'var(--sanity)' };
 const CAT_COLOR = { food: '#dc9640', water: '#5eaccb', med: '#e0503f', mind: '#a08ade', gear: '#e8763a', res: '#a99c86', valuable: '#e2b55a' };
 const TONE = {
@@ -62,9 +64,7 @@ export function initApp(w) {
   installNoise();
   installArtDefs();
   const m = getMeta();
-  audio.enabled = m.settings.sound;
-  audio.music = m.settings.music;
-  audio.ambience = m.settings.ambience;
+  for (const [k, ch] of VOLUMES) audio.setVolume(ch, m.settings[k]);
   audio.prewarm();
   game.on('update', onUpdate);
   window.addEventListener('keydown', onKey);
@@ -1339,8 +1339,9 @@ function openGameMenu() {
     render: (body) => {
       const st = getMeta().settings;
       const s = game.s;
-      const sw = (k, ic, name) => `<div class="setting" data-set="${k}">${icon(ic, { size: 17 })}<span class="nm">${name}</span><div class="switch ${st[k] ? 'on' : ''}"></div></div>`;
-      body.innerHTML = `<div class="sec">Звук и отклик</div>` + sw('sound', 'Volume2', 'Звук') + sw('music', 'Music', 'Музыка') + sw('ambience', 'CloudRain', 'Дождь, ветер, костёр') + sw('haptics', 'Vibrate', 'Вибрация') +
+      const vol = ([k, , ic, name]) => `<div class="setting vol ${st[k] ? '' : 'off'}" data-vol="${k}"><button class="mute" aria-label="${name}: ${st[k] ? 'выключить' : 'включить'}">${icon(st[k] ? ic : 'VolumeX', { size: 19 })}</button><span class="nm">${name}</span><input type="range" min="0" max="100" step="5" value="${st[k]}" style="--v:${st[k]}%" aria-label="Громкость: ${name}"><output>${st[k]}</output></div>`;
+      body.innerHTML = `<div class="sec">Громкость</div>` + VOLUMES.map(vol).join('') +
+        `<div class="setting" data-set="haptics"><span class="mute">${icon('Vibrate', { size: 19 })}</span><span class="nm">Вибрация</span><div class="switch ${st.haptics ? 'on' : ''}"></div></div>` +
         `<div class="sec">Этот забег</div>
         <div class="runstats">
           <div><b>${s.stats_.cards}</b><span>${plural(s.stats_.cards, 'событие', 'события', 'событий')}</span></div>
@@ -1349,16 +1350,40 @@ function openGameMenu() {
           ${s.stats_.hordes ? `<div><b>${s.stats_.hordesWon || 0}/${s.stats_.hordes}</b><span>орд отбито</span></div>` : ''}
         </div>
         <div class="note">${icon('Info', { size: 14 })}<span>Свайп или стрелки ← → для выбора. Прогресс сохраняется автоматически.</span></div>`;
+      const setVol = (row, v) => {
+        const [k, ch, ic, name] = VOLUMES.find((x) => x[0] === row.dataset.vol);
+        const was = st[k];
+        if (was) lastVol[k] = was;
+        st[k] = v;
+        audio.setVolume(ch, v);
+        const inp = row.querySelector('input');
+        inp.value = v;
+        inp.style.setProperty('--v', `${v}%`);
+        row.querySelector('output').textContent = v;
+        if (!was === !v) return;
+        row.classList.toggle('off', !v);
+        const b = row.querySelector('.mute');
+        b.innerHTML = icon(v ? ic : 'VolumeX', { size: 19 });
+        b.setAttribute('aria-label', `${name}: ${v ? 'выключить' : 'включить'}`);
+      };
+      const chOf = (row) => VOLUMES.find((x) => x[0] === row.dataset.vol)[1];
+      body.oninput = (e) => { const row = e.target.closest('[data-vol]'); if (row) setVol(row, +e.target.value); };
+      body.onchange = (e) => { const row = e.target.closest('[data-vol]'); if (row) { saveMeta(); audio.preview(chOf(row)); } };
       body.onclick = (e) => {
+        const mute = e.target.closest('button.mute');
+        if (mute) {
+          const row = mute.closest('[data-vol]'), k = row.dataset.vol;
+          setVol(row, st[k] ? 0 : lastVol[k] || (k === 'volMaster' ? 100 : 70));
+          saveMeta();
+          audio.preview(chOf(row));
+          return;
+        }
         const r = e.target.closest('[data-set]');
         if (!r) return;
         const k = r.dataset.set;
         const m = getMeta();
         m.settings[k] = !m.settings[k];
         saveMeta();
-        if (k === 'sound') audio.setEnabled(m.settings.sound);
-        if (k === 'music') audio.setMusic(m.settings.music);
-        if (k === 'ambience') audio.setAmbience(m.settings.ambience);
         if (k === 'haptics' && m.settings.haptics) haptic(20);
         audio.play('tap');
         refreshSheet();

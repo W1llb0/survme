@@ -40,7 +40,7 @@ const defaults = () => ({
   history: [],
   daily: {},
   tutorial: false,
-  settings: { sound: true, music: true, ambience: true, haptics: true, quality: 'auto' },
+  settings: { volMaster: 100, volMusic: 70, volAmb: 70, volSfx: 70, haptics: true, quality: 'auto' },
 });
 
 let meta = null;
@@ -49,7 +49,9 @@ export function loadMeta() {
   try {
     const raw = localStorage.getItem(KEY);
     meta = raw ? { ...defaults(), ...JSON.parse(raw) } : defaults();
-    meta.settings = { ...defaults().settings, ...meta.settings };
+    // раньше были выключатели: выключенное становится нулевой громкостью
+    const { sound, music, ambience, ...st } = meta.settings;
+    meta.settings = { ...defaults().settings, ...(sound === false && { volMaster: 0 }), ...(music === false && { volMusic: 0 }), ...(ambience === false && { volAmb: 0 }), ...st };
   } catch {
     meta = defaults();
   }

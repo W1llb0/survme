@@ -4,6 +4,8 @@ import * as synth from './synth.js';
 
 const midi = (n) => 440 * 2 ** ((n - 69) / 12);
 const AMB = 0.4; // фон всегда заметно тише действий
+// Ползунок → усиление. Слух логарифмический, поэтому степень; у каналов 70 — исходное сведение, выше — громче
+const level = (ch, v) => (v / (ch === 'master' ? 100 : 70)) ** 1.7;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 // Аккорды для перебора: бас, середина, верх. Мелодия — [доля, нота]
@@ -22,9 +24,7 @@ const ROAD = [{ pad: [45, 52, 60], n: [69, 64, 72, 71] }, { pad: [41, 48, 57], n
 class Audio {
   constructor() {
     this.ctx = null;
-    this.enabled = true;
-    this.music = true;
-    this.ambience = true;
+    this.vol = { master: 100, music: 70, amb: 70, sfx: 70 };
     this.mode = 'camp';
     this.weather = 'clear';
     this.night = false;
@@ -35,6 +35,10 @@ class Audio {
     this.last = {};
     this.stinger = 0;
   }
+
+  get enabled() { return this.vol.master > 0; }
+  get music() { return this.vol.music > 0; }
+  get ambience() { return this.vol.amb > 0; }
 
   // Рисуем звуки заранее, по одному в простое, чтобы первое касание не подвисало
   prewarm() {
@@ -66,16 +70,18 @@ class Audio {
     lim.threshold.value = -7; lim.knee.value = 6; lim.ratio.value = 10; lim.attack.value = 0.003; lim.release.value = 0.2;
     lim.connect(ctx.destination);
     this.out = lim;
-    this.master = gain(this.enabled ? 1 : 0, lim);
+    this.master = gain(level('master', this.vol.master), lim);
     const rev = ctx.createConvolver();
     rev.normalize = false;
     rev.buffer = this.toBuffer({ sr: ctx.sampleRate, chs: synth.impulse(ctx.sampleRate) });
     rev.connect(this.master);
     const bus = (v, send) => { const g = gain(v, this.master); g.connect(gain(send, rev)); return g; };
-    this.sfxBus = bus(0.9, 0.16);
-    this.farBus = bus(1, 0.9);
-    this.ambBus = gain(this.ambience ? AMB : 0, this.master);
-    this.musicBus = bus(this.music ? 1 : 0, 0.45);
+    this.sfxBus = bus(0, 0.16);
+    this.farBus = bus(0, 0.9);
+    this.ambBus = gain(0, this.master);
+    this.musicBus = bus(0, 0.45);
+    this.busOf = { master: [[this.master, 1]], music: [[this.musicBus, 1]], amb: [[this.ambBus, AMB], [this.farBus, 1]], sfx: [[this.sfxBus, 0.9]] };
+    for (const ch of ['music', 'amb', 'sfx']) this.busOf[ch].forEach(([g, base]) => { g.gain.value = base * level(ch, this.vol[ch]); });
     // навес над лагерем приглушает погоду
     this.roof = ctx.createBiquadFilter();
     this.roof.type = 'lowpass';
@@ -299,21 +305,21 @@ class Audio {
     }
   }
 
-  setEnabled(on) {
-    this.enabled = on;
-    if (this.master) this.master.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.15);
-  }
-
-  setMusic(on) {
-    this.music = on;
+  // Громкость канала (master, music, amb, sfx), 0–100
+  setVolume(ch, v) {
+    const was = this.vol[ch];
+    this.vol[ch] = v;
     if (!this.ctx) return;
-    this.musicBus.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.4);
-    if (on) this.cutMusic();
+    this.busOf[ch].forEach(([g, base]) => g.gain.setTargetAtTime(base * level(ch, v), this.ctx.currentTime, 0.06));
+    if (ch === 'music' && !was && v) this.cutMusic();
   }
 
-  setAmbience(on) {
-    this.ambience = on;
-    if (this.ambBus) this.ambBus.gain.setTargetAtTime(on ? AMB : 0, this.ctx.currentTime, 0.4);
+  // Проба после движения ползунка: фон слышен и так, музыка могла попасть на паузу
+  preview(ch) {
+    if (!this.ctx || !this.enabled) return;
+    if (ch === 'music') {
+      if (this.music && this.mode === 'camp' && this.nextBar - this.ctx.currentTime > 4.7) [57, 60, 64].forEach((n, i) => this.note('guitar', n, { vol: 0.16, at: this.ctx.currentTime + i * 0.14, bus: this.musicBus }));
+    } else if (ch !== 'amb') this.play('item');
   }
 }
 

@@ -8,11 +8,11 @@ const hl = (d, o = 0.45) => `<path d="${d}" fill="#fff" opacity="${o}"/>`;
 const tb = (d, c, w) => `<path d="${d}" fill="none" stroke="${O}" stroke-width="${w + 2.6}" stroke-linecap="round"/><path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
 
 const HEART = 'M20 36.5C8.5 29 3.5 22 3.5 15.2 3.5 10 7.4 6.5 12 6.5c3.5 0 6.3 1.9 8 4.8 1.7-2.9 4.5-4.8 8-4.8 4.6 0 8.5 3.5 8.5 8.7C36.5 22 31.5 29 20 36.5Z';
-const JAR = 'M8 13.5h24V32a5 5 0 0 1-5 5H13a5 5 0 0 1-5-5z';
-const JAR_IN = 'M9.3 14.5h21.4V32a3.8 3.8 0 0 1-3.8 3.8H13.1A3.8 3.8 0 0 1 9.3 32z';
+const CAN = 'M7.5 12.6v20.2c0 2.3 5.6 4.2 12.5 4.2s12.5-1.9 12.5-4.2V12.6z';
 const FLASK = 'M16 5h8v6.5c6 2 10 6.8 10 12.8 0 7.4-6 12.7-14 12.7S6 31.7 6 24.3c0-6 4-10.8 10-12.8z';
-const GLOBE = 'M14.5 10.5h11c3 2.8 4.8 5.8 4.8 9 0 2.8-1.4 4.9-3.4 6.3H13.1c-2-1.4-3.4-3.5-3.4-6.3 0-3.2 1.8-6.2 4.8-9z';
-const TANK = 'M10.5 29.5h19l2.3 4.8a2.6 2.6 0 0 1-2.4 3.7H10.6a2.6 2.6 0 0 1-2.4-3.7z';
+const BRAIN = 'M6 22C3 19.5 3.4 15 6.8 13.4 6.8 9.6 10.4 7 13.8 7.8 15.6 4.6 20.4 4 23 6.200c3.4-1.6 7.6.2 8.6 3.6 3.8 1 5.8 5 4.4 8.4 2 3 .6 7.2-2.8 8.2-2.2 1.6-6.2 1.5-9.2.2-3 3-8.4 3.2-10.6.4C9.6 27.8 6 25.6 6 22Z';
+const LITTLE = 'M24.3 27c-.6 3.8 1.7 7 5 7 3.2 0 5.7-2.9 5.5-7.3-3.3 1.5-7.2 1.6-10.5.3z';
+const STEM = 'M18.2 28.200c1.8 2.7 2.4 5.5 2.2 8.800h4.800c-.1-3.5-.4-6.6.2-9.800z';
 
 export const VESSELS = {
   health: {
@@ -24,15 +24,17 @@ export const VESSELS = {
       `<path d="${HEART}" fill="none" ${ST}/>` + hl('M7.4 12.2c1-2.8 3.5-4.3 6.2-4.3-2.3 1.3-3.8 3-4.4 5.3z', 0.55) +
       `<path d="M24.5 15.5l3.6 6.5" fill="none" stroke="${O}" stroke-width="1.1" stroke-linecap="round"/><path d="M24.2 18.3l2-1M25.6 20.6l2-1M27 22.9l2-1" fill="none" stroke="${O}" stroke-width="1" stroke-linecap="round"/>`,
   },
-  food: {
-    box: [36, 55],
-    back: `<path d="${JAR}" fill="#1f1815"/>`,
-    liquid: `<path d="${JAR_IN}" fill="currentColor"/>`,
-    extra: `<path d="M9.3 28h21.4v4a3.8 3.8 0 0 1-3.8 3.8H13.1A3.8 3.8 0 0 1 9.3 32z" fill="#000" opacity=".2"/><circle cx="14" cy="22" r="2.2" fill="#7a3a12" opacity=".5"/><circle cx="24" cy="26" r="2.6" fill="#7a3a12" opacity=".45"/><circle cx="18.5" cy="31" r="2" fill="#7a3a12" opacity=".45"/><circle cx="26.5" cy="19" r="1.5" fill="#fff4d0" opacity=".45"/><circle cx="12.5" cy="29" r="1.1" fill="#fff4d0" opacity=".45"/>`,
-    front: `<path d="${JAR}" fill="none" ${ST}/>` + `<path d="M8.6 16.2h22.8" fill="none" stroke="${O}" stroke-width="1"/>` +
-      `<rect x="6.5" y="7" width="27" height="6.5" rx="1.4" fill="#9aa3a8" ${ST}/><path d="M10 7.6v5.4M14 7.6v5.4M18 7.6v5.4M22 7.6v5.4M26 7.6v5.4M30 7.6v5.4" stroke="#5a6166" stroke-width="1"/>` +
-      `<circle cx="29" cy="9.4" r="1.3" fill="#b8642a" opacity=".85"/><rect x="7.5" y="7.8" width="25" height="1.4" fill="#fff" opacity=".35"/>` +
-      hl('M11.2 17.5h2.4v15.8c-1.5-.5-2.4-1.6-2.4-3z', 0.4),
+  food: { // вскрытая консерва: уровень виден на корпусе между жестяными ободами
+    box: [40, 45],
+    back: `<path d="${CAN}" fill="#352a22"/>`,
+    liquid: `<path d="${CAN}" fill="currentColor"/>`,
+    extra: `<path d="M26.5 14v21.6c3.6-.8 6-2.1 6-3.6V12z" fill="#000" opacity=".2"/>`,
+    front: `<g transform="rotate(-17 9 11)"><ellipse cx="20" cy="7.4" rx="11.6" ry="3.7" fill="#d3d9dc" ${ST}/><ellipse cx="20" cy="7.2" rx="8" ry="2.1" fill="none" stroke="#7d868c" stroke-width="1"/><ellipse cx="22.5" cy="6.9" rx="2.6" ry="1.1" fill="none" stroke="${O}" stroke-width="1.2"/></g>` +
+      `<path d="M7.5 12.6v3c0 2 5.6 3.6 12.5 3.6s12.5-1.6 12.5-3.6v-3z" fill="#aeb6bb" ${ST}/>` +
+      `<path d="M7.5 30.2v2.6c0 2.3 5.6 4.2 12.5 4.2s12.5-1.9 12.5-4.2v-2.6c0 2-5.6 3.6-12.5 3.6S7.5 32.2 7.5 30.2z" fill="#aeb6bb" ${ST}/>` +
+      `<ellipse cx="20" cy="12.6" rx="12.5" ry="3.6" fill="#4a2a18" ${ST}/><path d="M10.4 13.4c1.8-1.4 5.4-2.2 9.6-2.2s7.8.8 9.6 2.2c-1.8 1.2-5.4 1.9-9.6 1.9s-7.8-.7-9.6-1.9z" fill="#c9762f"/>` +
+      `<path d="M14 26.4c2-3 6.6-3.2 9.2-.4l3-2.2v5.2l-3-2.2c-2.6 2.8-7.2 2.6-9.2-.4z" fill="#efe2c2" stroke="${O}" stroke-width="1.2" stroke-linejoin="round"/><circle cx="16.9" cy="25.9" r=".7" fill="${O}"/>` +
+      `<path d="${CAN}" fill="none" ${ST}/>` + hl('M9.6 17.6q1.2.6 2.6.9v16.4q-1.6-.4-2.6-1z', 0.4),
   },
   water: {
     box: [11, 82],
@@ -42,16 +44,15 @@ export const VESSELS = {
     front: `<path d="${FLASK}" fill="none" ${ST}/>` + `<rect x="14.6" y="1.6" width="10.8" height="5" rx="1.4" fill="#b8874a" ${ST}/>` +
       tb('M15.6 10h8.8', '#7a4f27', 1.8) + hl('M9.6 23c.6-4.2 3-7.2 6.2-8.6-2 2.2-3.6 4.8-4 8.8z', 0.55) + hl('M28 30c1.6-1.6 2.6-3.6 2.8-5.8.8 2.4.2 4.6-1.6 6.4z', 0.25),
   },
-  sanity: {
-    box: [26, 69],
-    back: `<path d="${GLOBE}" fill="#1f1815"/><path d="${TANK}" fill="#1f1815"/>`,
-    liquid: `<path d="${GLOBE}" fill="currentColor"/><path d="${TANK}" fill="currentColor"/>`,
-    extra: `<path d="${GLOBE}" fill="#fff" opacity=".12"/><circle cx="20" cy="19" r="6" fill="#fff" opacity=".18"/>`,
-    front: `<path d="M14.5 7.5c0-4.4 11-4.4 11 0" fill="none" stroke="${O}" stroke-width="1.8"/>` +
-      `<g class="flame"><path d="M20 24c-3.4-1.6-3.6-5.4-.6-9 .2 2.2 1.6 2.8 2.2 1.4 2 2.6 1.6 6.2-1.6 7.6z" fill="#ffb347"/><path d="M20 23.4c-1.6-.9-1.6-2.8-.3-4.4.1 1 .8 1.3 1.1.7.9 1.3.7 3-.8 3.7z" fill="#fff1b0"/></g>` +
-      `<path d="${GLOBE}" fill="none" ${ST}/><rect x="13" y="7.4" width="14" height="3.4" rx="1" fill="#5a5f63" ${ST}/>` +
-      `<rect x="11.5" y="25.8" width="17" height="3.7" rx="1" fill="#a8743f" ${ST}/><path d="M27.5 27.6h3.2" stroke="${O}" stroke-width="2.2" stroke-linecap="round"/>` +
-      `<path d="${TANK}" fill="none" ${ST}/>` + hl('M12.6 15.5c.6-1.8 1.8-3.4 3.4-4.4-.8 1.6-1.4 3.2-1.6 5z', 0.5),
+  sanity: { // мозг в профиль: уровень — в полушарии, ствол и мозжечок всегда одного цвета
+    box: [12, 62],
+    back: `<path d="${STEM}" fill="#5d4c80"/><path d="${LITTLE}" fill="#6b5894"/><path d="${BRAIN}" fill="#3b3242"/>`,
+    liquid: `<path d="${BRAIN}" fill="currentColor"/>`,
+    extra: `<path d="M4.6 20.5c5 4.4 25 5.2 32 .3.5 2.7-1 5-3.4 5.6-2 1.6-6.2 1.5-9.2.2-3 3-8.4 3.2-10.6.400C9.6 27.8 5.6 25.2 4.6 20.500z" fill="#000" opacity=".18"/>`,
+    front: `<path d="${STEM}" fill="none" ${ST}/><path d="${LITTLE}" fill="none" ${ST}/><path d="M26.2 30.400c2.4.8 5.2.6 7.4-.7M27.4 32.700c1.6.3 3.2.1 4.6-.5" fill="none" stroke="${O}" stroke-width="1.1" stroke-linecap="round"/>` +
+      `<path d="${BRAIN}" fill="none" ${ST}/>` +
+      `<path d="M13.8 7.800c-1 2.2-.2 4.2 1.8 5M23 6.200c-2.2 1.6-2.6 4-1 6.2 1.4 1.9.8 4-1.4 4.800M31.6 9.800c-2.6-.4-4.6.8-5 3.200M6.8 13.400c2.4-.6 4.4.6 4.8 3M36 18.200c-2.4-1.6-5-1.2-6.6.8-1.2 1.6-3 2-4.8 1.200M6 22c3 .6 4.6-.6 6.8-1.8 3-1.6 6.2-.6 7.4 1.6 1 1.8 3 2.6 4.8 1.800M13.4 27c-.4-1.8.4-3.2 2.2-3.6" fill="none" stroke="${O}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>` +
+      hl('M8.6 12.400c.4-1.8 1.7-3 3.5-3.2-.9 1-1.3 2-1.3 3.3-.7-.2-1.5-.2-2.2-.1z', 0.5) + hl('M16.2 7.600c1-1.2 2.5-1.7 4.2-1.5-1.2.8-1.9 1.7-2.3 2.900z', 0.5),
   },
 };
 
