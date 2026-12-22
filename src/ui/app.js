@@ -3,7 +3,7 @@ import { game, STAT_INFO, WEATHER, KIND_NAMES, WEATHER_MOD, DEPLETION_NAMES } fr
 import { ITEMS, STATUSES, CATEGORIES, CAT_ORDER } from '../data/items.js';
 import { LOCATIONS, BUILDINGS, RECIPES, COMPANIONS, CHARACTERS, PERKS, ENDINGS, SEASONS, BLUEPRINTS } from '../data/world.js';
 import { ALL_CARDS } from '../data/cards/index.js';
-import { getMeta, saveMeta, buyPerk, unlockChar, finishRun, ACHIEVEMENTS, todayKey } from '../core/meta.js';
+import { getMeta, saveMeta, buyPerk, finishRun, ACHIEVEMENTS, todayKey } from '../core/meta.js';
 import { icon } from './icons.js';
 import { itemArt } from './items-art.js';
 const sico = (id, size = 18) => itemArt('st_' + id, size) || icon(STATUSES[id].icon, { size: Math.round(size * 0.7) });
@@ -33,7 +33,7 @@ const VERSION = '1.1';
 // портреты/иллюстрации для неигровых карт
 const BUILD_ART = { bench: 'workbench', collector: 'water', garden: 'tree', traps: 'wolves', walls: 'house', bed: 'tent', stove: 'fire', radio: 'radio', car: 'car' };
 const COMP_ART = { dog: ['dog', 'camp'], doctor: ['medic', 'camp'], hunter: ['gunman', 'forest'], engineer: ['workbench', 'industrial'], soldier: ['soldier', 'road'], kid: ['child', 'camp'], trader: ['trader', 'road'] };
-const CHAR_ART = { drifter: ['walker', 'road', 'neutral'], medic: ['medic', 'city', 'people'], soldier: ['soldier', 'industrial', 'danger'], mechanic: ['workbench', 'industrial', 'trade'], hunter: ['wolves', 'forest', 'nature'] };
+const CHAR_ART = { drifter: ['walker', 'road', 'neutral'], medic: ['medic', 'city', 'people'], soldier: ['soldier', 'industrial', 'danger'], mechanic: ['workbench', 'industrial', 'trade'], hunter: ['wolves', 'forest', 'nature'], courier: ['walker', 'city', 'people'], negotiator: ['trader', 'suburbs', 'trade'], gardener: ['tree', 'camp', 'nature'], archivist: ['book', 'tunnel', 'mystic'] };
 const LOC_SCENE = { suburbs: 'suburbs', supermarket: 'city', forest: 'forest', hospital: 'city', factory: 'industrial', police: 'city', metro: 'tunnel', military: 'industrial', tower: 'field' };
 const LOC_ART = { suburbs: 'house', supermarket: 'building', forest: 'tree', hospital: 'building', factory: 'gear', police: 'carLights', metro: 'train', military: 'hazard', tower: 'tower' };
 // координаты на карте местности (viewBox 340×230)
@@ -97,7 +97,7 @@ function showMenu() {
   const seen = Object.keys(m.seen).length;
   const items = [];
   if (save) items.push(['continue', 'Продолжить', `день ${save.day}`, 'Play', true]);
-  items.push(['new', 'Новый забег', `${Object.values(m.chars).filter(Boolean).length}/${Object.keys(CHARACTERS).length} выживших`, 'Footprints', !save]);
+  items.push(['new', 'Новый забег', `${Object.keys(CHARACTERS).length} выживших`, 'Footprints', !save]);
   items.push(['daily', 'Забег дня', dailyBest ? `рекорд ${dailyBest} дн.` : dk.split('-').reverse().slice(0, 2).join('.'), 'CalendarDays', false]);
   app.innerHTML = `
   <div class="screen menu">
@@ -169,20 +169,16 @@ function openCharSelect() {
   let built = false;
   openSheet({
     title: 'Кто вы?',
-    sub: () => `<span class="hl">${icon('Sparkles', { size: 11 })} ${getMeta().points}</span> очков наследия`,
+    sub: 'Все выжившие доступны сразу',
     render: (body) => {
-      const m = getMeta();
-      if (!built || body.dataset.v !== JSON.stringify(m.chars)) {
+      if (!built) {
         built = true;
-        body.dataset.v = JSON.stringify(m.chars);
         body.innerHTML = `<div class="chars">${ids.map((id, i) => {
           const c = CHARACTERS[id];
-          const open = m.chars[id];
-          return `<div class="pcard ${open ? '' : 'locked'}" data-c="${id}" style="--r:${[-1.2, 0.9, -0.6, 1.3, -0.9][i % 5]}deg">
+          return `<div class="pcard" data-c="${id}" style="--r:${[-1.2, 0.9, -0.6, 1.3, -0.9][i % 5]}deg">
             <div class="tape" style="--tr:${[-3, 2, -1, 3][i % 4]}deg"></div>
             <div class="photo">${charArt(id)}</div>
-            ${open ? '' : `<div class="lock"><div class="stamp">${icon('Lock', { size: 15 })} ${c.cost}</div><small>очков наследия</small></div>`}
-            <h3>${c.name}</h3><p>${c.desc}</p><div class="kit-h">в рюкзаке</div><div class="kit">${kitTags(c.start)}</div>
+            <h3>${c.name}</h3><p>${c.desc}</p><div class="kit-h">Стартовый набор</div><div class="kit">${kitTags(c.start)}</div>
           </div>`;
         }).join('')}</div><div class="dots">${ids.map(() => '<i></i>').join('')}</div>`;
         const strip = body.querySelector('.chars');
@@ -207,15 +203,8 @@ function openCharSelect() {
         };
       }
     },
-    foot: () => {
-      const m = getMeta();
-      const c = CHARACTERS[sel];
-      if (m.chars[sel]) return `<button class="btn big primary" style="width:100%" data-go>${icon('Footprints', { size: 18 })}Начать · ${c.name}</button>`;
-      const can = m.points >= c.cost;
-      return `<button class="btn big ${can ? 'primary' : ''}" style="width:100%" data-unlock ${can ? '' : 'disabled'}>${icon('Lock', { size: 17 })}Открыть за ${c.cost}${can ? '' : ` · нужно ещё ${c.cost - m.points}`}</button>`;
-    },
+    foot: () => `<button class="btn big primary" style="width:100%" data-go>${icon('Footprints', { size: 18 })}Начать · ${CHARACTERS[sel].name}</button>`,
     onFoot: (e) => {
-      if (e.target.closest('[data-unlock]')) { if (unlockChar(sel)) { audio.play('good'); flash('good'); toast(`Открыт: ${CHARACTERS[sel].name}`, 'Sparkles', 'gold'); refreshSheet(); } return; }
       if (e.target.closest('[data-go]')) { closeSheet(true); game.newRun({ character: sel }); enterGame(); }
     },
   });
@@ -243,15 +232,12 @@ function openLegacy() {
           </div>`;
         }).join('') + `<div class="note">${icon('Info', { size: 14 })}<span>Навыки не действуют в забеге дня: там все равны.</span></div>`;
       } else {
-        body.innerHTML = Object.entries(CHARACTERS).map(([id, c], i) => `<div class="bcard" style="animation-delay:${i * 30}ms"><div class="thumb ${m.chars[id] ? '' : 'off'}">${charArt(id)}</div>
-          <div class="main"><div class="name">${c.name}${m.chars[id] ? `<span class="tag ok">${icon('Check', { size: 12 })}открыт</span>` : ''}</div><div class="desc">${c.desc}</div>
-          ${m.chars[id] ? '' : `<div class="row-end"><button class="btn sm ${m.points >= c.cost ? 'primary' : ''}" data-unlock="${id}" ${m.points >= c.cost ? '' : 'disabled'}>${icon('Sparkles', { size: 13 })}${c.cost}</button></div>`}</div></div>`).join('');
+        body.innerHTML = Object.entries(CHARACTERS).map(([id, c], i) => `<div class="bcard" style="animation-delay:${i * 30}ms"><div class="thumb">${charArt(id)}</div>
+          <div class="main"><div class="name">${c.name}</div><div class="desc">${c.desc}</div></div></div>`).join('');
       }
       body.onclick = (e) => {
         const p = e.target.closest('[data-perk]');
         if (p && buyPerk(p.dataset.perk)) { audio.play('good'); haptic(15); refreshSheet(); refreshMenuPoints(); }
-        const u = e.target.closest('[data-unlock]');
-        if (u && unlockChar(u.dataset.unlock)) { audio.play('good'); refreshSheet(); refreshMenuPoints(); }
       };
     },
   });

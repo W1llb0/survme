@@ -116,7 +116,7 @@ export class Game extends Emitter {
       statuses: {},
       bag: {}, stash: {},
       capacity: 12 + pl('shoulders') * 2,
-      buildings: Object.fromEntries(Object.keys(BUILDINGS).map((k) => [k, 0])),
+      buildings: Object.fromEntries(Object.keys(BUILDINGS).map((k) => [k, ch.startBuildings?.[k] ?? 0])),
       companions: [],
       flags: {},
       seen: {}, used: {}, cardCount: 0,

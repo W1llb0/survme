@@ -1,5 +1,5 @@
 // Мета-прогрессия: наследие, навыки, достижения, рекорды, настройки.
-import { PERKS, CHARACTERS, ENDINGS } from '../data/world.js';
+import { PERKS, ENDINGS } from '../data/world.js';
 
 const KEY = 'survme_meta_v1';
 
@@ -31,7 +31,6 @@ const defaults = () => ({
   points: 0,
   totalPoints: 0,
   perks: {},
-  chars: { drifter: true },
   achievements: {},
   endings: {},
   seen: {},
@@ -75,16 +74,6 @@ export function buyPerk(id) {
   if (m.points < cost) return false;
   m.points -= cost;
   m.perks[id] = lvl + 1;
-  saveMeta();
-  return true;
-}
-
-export function unlockChar(id) {
-  const m = getMeta();
-  const c = CHARACTERS[id];
-  if (m.chars[id] || m.points < c.cost) return false;
-  m.points -= c.cost;
-  m.chars[id] = true;
   saveMeta();
   return true;
 }

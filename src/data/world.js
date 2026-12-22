@@ -85,11 +85,15 @@ export const COMPANIONS = {
 
 // Персонажи для старта.
 export const CHARACTERS = {
-  drifter: { name: 'Скиталец', icon: 'Footprints', desc: 'Выжил там, где другие нет. Везение +5% ко всем броскам, рассудок тает медленнее.', start: { canned: 3, water: 3, bandage: 1, knife: 1 }, bonus: { all: 0.05 }, sanityMul: 0.85, cost: 0 },
-  medic: { name: 'Фельдшер', icon: 'HeartPulse', desc: 'Лекарства лечат на 50% сильнее. Начинает с аптечкой.', start: { canned: 2, water: 2, medkit: 1, bandage: 2, antibiotics: 1 }, bonus: { social: 0.05 }, medMul: 1.5, cost: 40 },
-  soldier: { name: 'Солдат', icon: 'Crosshair', desc: 'Бой +15%. Пистолет и патроны с собой. Рассудок хрупче.', start: { canned: 2, water: 1, pistol: 1, ammo: 6, mre: 1 }, bonus: { fight: 0.15 }, sanityMul: 1.15, cost: 60 },
-  mechanic: { name: 'Механик', icon: 'Wrench', desc: 'Ремесло +20%, постройки вдвое быстрее. Монтировка и запас материалов.', start: { canned: 2, water: 2, crowbar: 1, scrap: 3, tape: 2, wood: 2 }, bonus: { craft: 0.2 }, buildMul: 0.5, cost: 60 },
-  hunter: { name: 'Охотница', icon: 'BowArrow', desc: 'Выживание +20%, в лесу больше добычи. С луком.', start: { water: 2, meat_cooked: 2, bow: 1, rope: 1 }, bonus: { survival: 0.2, stealth: 0.05 }, cost: 80 },
+  drifter: { name: 'Скиталец', icon: 'Footprints', desc: 'Выжил там, где другие нет. Везение +5% ко всем броскам, рассудок тает медленнее.', start: { canned: 3, water: 3, bandage: 1, knife: 1 }, bonus: { all: 0.05 }, sanityMul: 0.85 },
+  medic: { name: 'Фельдшер', icon: 'HeartPulse', desc: 'Лекарства лечат на 50% сильнее. Начинает с аптечкой.', start: { canned: 2, water: 2, medkit: 1, bandage: 2, antibiotics: 1 }, bonus: { social: 0.05 }, medMul: 1.5 },
+  soldier: { name: 'Солдат', icon: 'Crosshair', desc: 'Бой +15%. Пистолет и патроны с собой. Рассудок хрупче.', start: { canned: 2, water: 1, pistol: 1, ammo: 6, mre: 1 }, bonus: { fight: 0.15 }, sanityMul: 1.15 },
+  mechanic: { name: 'Механик', icon: 'Wrench', desc: 'Ремесло +20%, постройки вдвое быстрее. Монтировка и запас материалов.', start: { canned: 2, water: 2, crowbar: 1, scrap: 3, tape: 2, wood: 2 }, bonus: { craft: 0.2 }, buildMul: 0.5 },
+  hunter: { name: 'Охотница', icon: 'BowArrow', desc: 'Выживание +20%, в лесу больше добычи. С луком.', start: { water: 2, meat_cooked: 2, bow: 1, rope: 1 }, bonus: { survival: 0.2, stealth: 0.05 } },
+  courier: { name: 'Курьер', icon: 'Route', desc: 'Скрытность +12 п. п. Карта сокращает дорогу на час, а отмычки помогают на вылазках.', start: { canned: 2, water: 2, map: 1, lockpick: 1, bandage: 1 }, bonus: { stealth: 0.12 } },
+  negotiator: { name: 'Переговорщица', icon: 'Handshake', desc: 'Переговоры +22 п. п. Украшения и сигареты пригодятся при встречах с торговцами.', start: { canned: 2, water: 2, jewelry: 2, cigarettes: 2 }, bonus: { social: 0.22 } },
+  gardener: { name: 'Садовница', icon: 'Sprout', desc: 'Начинает с грядкой в лагере и запасом семян. Выживание +8 п. п.', start: { veggies: 3, water: 2, seeds: 2, wood: 1 }, startBuildings: { garden: 1 }, bonus: { survival: 0.08 } },
+  archivist: { name: 'Архивист', icon: 'BookOpen', desc: 'Рассудок от времени падает на 30% медленнее. Удача +15 п. п. Начинает с книгой и фонариком.', start: { canned: 2, water: 2, book: 1, flashlight: 1 }, bonus: { luck: 0.15 }, sanityMul: 0.7 },
 };
 
 // Навыки наследия (мета-прогрессия). cost по уровням.
