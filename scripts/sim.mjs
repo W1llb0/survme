@@ -4,7 +4,7 @@ globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) =>
 
 const { Game } = await import('../src/core/engine.js');
 const { ITEMS } = await import('../src/data/items.js');
-const { LOCATIONS, BUILDINGS, RECIPES } = await import('../src/data/world.js');
+const { LOCATIONS, BUILDINGS, RECIPES, CHARACTERS } = await import('../src/data/world.js');
 const { getMeta } = await import('../src/core/meta.js');
 getMeta().tutorial = true;
 
@@ -20,7 +20,7 @@ const flagHits = {}; const builtHits = {};
 
 for (let r = 0; r < RUNS; r++) {
   const g = new Game();
-  const chars = ['drifter', 'medic', 'soldier', 'mechanic', 'hunter'];
+  const chars = Object.keys(CHARACTERS);
   g.newRun({ character: chars[r % chars.length] });
   let steps = 0;
   try {

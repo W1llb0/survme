@@ -1,7 +1,7 @@
 // Игровой движок: состояние забега, выбор карт, эффекты, время, вылазки, крафт.
 import { ITEMS, STATUSES } from '../data/items.js';
 import { LOOT, LOCATIONS, BUILDINGS, RECIPES, COMPANIONS, CHARACTERS, PERKS, SEASON_ORDER, SEASON_LEN, ENDINGS } from '../data/world.js';
-import { ALL_CARDS, CARDS } from '../data/cards/index.js';
+import { ALL_CARDS, CARDS, ENCOUNTER_INTROS } from '../data/cards/index.js';
 import { rngNext, randInt, pickWeighted, hashString } from './rng.js';
 import { getMeta, perkLevel, markSeen, saveMeta, todayKey } from './meta.js';
 
@@ -139,7 +139,8 @@ export class Game extends Emitter {
     if (pl('craft')) s.buildings.bench = 1;
     s.weather = this.rollWeather();
     if (!meta.tutorial) s.queue.push('tut_1', 'tut_2', 'tut_3', 'tut_4');
-    else s.queue.push('intro_' + (1 + Math.floor(rngNext(s) * 3)));
+    const intros = daily ? ['intro_1', 'intro_2', 'intro_3'] : ['intro_1', 'intro_2', 'intro_3', ...ENCOUNTER_INTROS];
+    if (!daily || meta.tutorial) s.queue.push(intros[randInt(s, 0, intros.length - 1)]);
     this.log = [];
     this.nextCard();
     this.save();
@@ -630,7 +631,7 @@ export class Game extends Emitter {
     let pool = this.eligibleCards(decks);
     if (!pool.length) pool = ALL_CARDS.filter((c) => c.deck === (s.mode === 'sortie' ? 'sortie' : 'camp') && c.id.startsWith('core_') && this.check(c.cond));
     if (!pool.length) pool = [CARDS.core_quiet];
-    return pickWeighted(s, pool, weight) || pool[0];
+    return pickWeighted(s, pool, (c) => weight(c) * (s.seen[c.id] === undefined ? 1 : 0.3)) || pool[0];
   }
 
   nextCard() {
